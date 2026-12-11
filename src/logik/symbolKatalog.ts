@@ -12,7 +12,7 @@
  * Eigene Symbole ergänzen: unten im Katalog eine Zeile „lucide-name | stichwort stichwort …“ einfügen.
  * Das erste Stichwort ist die Hauptbedeutung und wird bei der Suche leicht bevorzugt.
  */
-import { dynamicIconImports, iconNames } from 'lucide-react/dynamic'
+import { symbolDaten } from './symbolLader'
 
 // MARK: - Öffentliche Schnittstelle
 
@@ -782,28 +782,19 @@ waypoints | netzwerk verbindung
 /** Wird beim ersten Zugriff einmal aufgebaut */
 let eintraegeCache: SymbolEintrag[] | null = null
 
-/** Lucide-Namen, die es wirklich gibt (inkl. alter Namen/Aliase) */
-const vorhanden = new Set<string>(iconNames)
+/** Symboltabelle – wird beim App-Start geladen (`symboleLaden()`), in Tests per `beforeAll` */
+function daten() {
+  const d = symbolDaten()
+  if (!d) throw new Error('Symboltabelle noch nicht geladen – vorher symboleLaden() abwarten')
+  return d
+}
 
-/**
- * Alle übrigen Lucide-Icons ohne Aliase (z. B. „home“ = „house“): Aliase laden dieselbe Datei,
- * daher werden sie am Lade-Befehl erkannt. Klappt das nicht, werden alle Namen genommen.
- */
+/** Lucide-Namen, die es wirklich gibt (inkl. alter Namen/Aliase) */
+const vorhanden = { has: (name: string) => name in daten().tabelle }
+
+/** Alle Lucide-Icons ohne Aliase (z. B. „home“ = „house“) */
 function lucideOhneAliase(): string[] {
-  const importe = dynamicIconImports as Record<string, () => unknown>
-  const gruppen = new Map<string, string[]>()
-  for (const name of iconNames) {
-    const quelle = String(importe[name])
-    const g = gruppen.get(quelle)
-    if (g) g.push(name)
-    else gruppen.set(quelle, [name])
-  }
-  if (gruppen.size < iconNames.length / 2) return [...iconNames]
-  // Bevorzugt den Namen, der im Dateinamen steht („house.mjs“ bzw. „house-AbC123.js“), nicht den Alias „home“
-  return [...gruppen].map(([quelle, namen]) => {
-    const passend = namen.filter((n) => quelle.includes(`/${n}.`) || quelle.includes(`/${n}-`))
-    return passend.sort((a, b) => b.length - a.length)[0] ?? namen[0]
-  })
+  return [...daten().ohneAliase]
 }
 
 /** Teilt den Katalog in Einträge auf. Gleiche Lucide-Namen werden zusammengefasst. */

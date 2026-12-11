@@ -1,9 +1,12 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { describe, expect, it } from 'vitest'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { symboleLaden } from './symbolLader'
 import {
   alleSymbole, anzahlDeutsch, anzahlGesamt, katalogZeilen, normalisiert, symbolEintraege, symbolExistiert, symbolSuchen,
 } from './symbolKatalog'
+
+beforeAll(async () => { await symboleLaden() }, 60_000)
 
 const ICONS = fileURLToPath(new URL('../../node_modules/lucide-react/dist/esm/icons/', import.meta.url))
 const dateien = new Set(readdirSync(ICONS).filter((f) => f.endsWith('.mjs') && f !== 'index.mjs').map((f) => f.slice(0, -4)))

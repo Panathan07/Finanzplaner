@@ -6,6 +6,8 @@ import { VitePWA } from 'vite-plugin-pwa'
 const base = process.env.BASE_PATH ?? '/'
 
 export default defineConfig({
+  // Die Symboltabelle (alle Lucide-Symbole in einer Datei) ist absichtlich groß
+  build: { chunkSizeWarningLimit: 1000 },
   base,
   plugins: [
     react(),

@@ -13,12 +13,14 @@ import { bestandLaden, dauerhaftAnfordern, kategorienSichern, type Bestand } fro
 import { abgleichen, starten as syncStarten, syncEreignisse } from './sync/sync'
 import { TabSeiten } from './komponenten/TabSeiten'
 import { fallbackSicherstellen, standardKategorien } from './logik/kategorien'
+import { symboleLaden } from './logik/symbolLader'
 
 export type Darstellung = 'system' | 'hell' | 'dunkel'
 
 /** Alles vorbereiten, während der Startbildschirm zu sehen ist */
 async function vorbereiten(): Promise<Bestand> {
   const beginn = performance.now()
+  const symbole = symboleLaden()             // alle Symbole (eine Datei) parallel laden
   await dauerhaftAnfordern()                 // Safari soll die Daten nicht von selbst löschen
   let b = await bestandLaden()
   if (b.kategorien.length === 0) {           // allererster Start: Standard-Kategorien
@@ -28,6 +30,7 @@ async function vorbereiten(): Promise<Bestand> {
     if (mitFallback.length !== b.kategorien.length) await kategorienSichern(mitFallback)
   }
   if ((await planerAusfuehren()) >= 0) b = await bestandLaden()   // fällige Daueraufträge eintragen
+  await symbole.catch(() => undefined)    // ohne Netz und ohne Zwischenspeicher: Symbole erscheinen später
   const rest = 800 - (performance.now() - beginn)                 // mindestens kurz zeigen, damit nichts flackert
   if (rest > 0) await new Promise((r) => setTimeout(r, rest))
   return b

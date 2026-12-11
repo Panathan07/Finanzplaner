@@ -1,9 +1,16 @@
-import { DynamicIcon, type IconName } from 'lucide-react/dynamic'
+import { useSyncExternalStore } from 'react'
+import { symbolDaten, symboleBeobachten, symboleLaden } from '../logik/symbolLader'
 import type { BuchungsTyp, Kategorie } from '../daten/modelle'
 
-/** Lucide-Symbol per Name (wird bei Bedarf nachgeladen) */
+/** Lucide-Symbol per Name – aus der beim Start geladenen Symboltabelle (eine Datei, offline verfügbar) */
 export function Symbol({ name, groesse = 20, farbe, strich = 2 }: { name: string; groesse?: number; farbe?: string; strich?: number }) {
-  return <DynamicIcon name={name as IconName} size={groesse} color={farbe} strokeWidth={strich} fallback={() => <span style={{ width: groesse, height: groesse, display: 'inline-block' }} />} />
+  const daten = useSyncExternalStore(symboleBeobachten, symbolDaten)
+  if (!daten) {
+    void symboleLaden()
+    return <span style={{ width: groesse, height: groesse, display: 'inline-block' }} />
+  }
+  const Komponente = daten.tabelle[name] ?? daten.tabelle['circle-help']
+  return <Komponente size={groesse} color={farbe} strokeWidth={strich} />
 }
 
 /** Rundes Kategorie-Symbol in der Kategoriefarbe (wie in den Listen der App) */
