@@ -32,7 +32,8 @@ export function Zeile({ children, onClick }: { children: ReactNode; onClick?: ()
  */
 export function Kopf({ titel, rechts, zurueck }: { titel: string; rechts?: ReactNode; zurueck?: { text?: string; ausfuehren: () => void } }) {
   const { scroller } = useTab()
-  const [eingeklappt, setEingeklappt] = useState(false)
+  /** 0 = ganz oben, 1 = Inhalt läuft unter die Leiste (Hintergrund an), 2 = großer Titel weg (kleiner Titel an) */
+  const [stufe, setStufe] = useState(0)
   const leiste = useRef<HTMLDivElement>(null)
   const links = useRef<HTMLDivElement>(null)
   const rechtsRef = useRef<HTMLDivElement>(null)
@@ -61,7 +62,7 @@ export function Kopf({ titel, rechts, zurueck }: { titel: string; rechts?: React
   useEffect(() => {
     const el = scroller.current
     if (!el) return
-    const pruefen = () => setEingeklappt(el.scrollTop > 40)
+    const pruefen = () => setStufe(el.scrollTop > 40 ? 2 : el.scrollTop > 0 ? 1 : 0)
     pruefen()
     el.addEventListener('scroll', pruefen, { passive: true })
     return () => el.removeEventListener('scroll', pruefen)
@@ -69,7 +70,7 @@ export function Kopf({ titel, rechts, zurueck }: { titel: string; rechts?: React
 
   return (
     <>
-      <div className={`navleiste${eingeklappt ? ' navleiste-fest' : ''}`} ref={leiste}>
+      <div className={`navleiste${stufe >= 1 ? ' navleiste-hinterlegt' : ''}${stufe === 2 ? ' navleiste-fest' : ''}`} ref={leiste}>
         <div className="navleiste-links" ref={links}>
           {zurueck && (
             <button className="kopf-zurueck" onClick={zurueck.ausfuehren}>

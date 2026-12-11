@@ -10,7 +10,7 @@
   --akzent: #007aff;
   --rot: #ff3b30;
   --gruen: #34c759;
-  --leiste: rgba(249, 249, 249, 0.86);
+  --leiste: rgba(249, 249, 249, 0.86); --kopf-grund: rgba(242, 242, 247, 0.97);
   --radius: 12px;
   --oben: env(safe-area-inset-top);
   --unten: env(safe-area-inset-bottom);
@@ -29,7 +29,7 @@
     --akzent: #0a84ff;
     --rot: #ff453a;
     --gruen: #30d158;
-    --leiste: rgba(22, 22, 23, 0.86);
+    --leiste: rgba(22, 22, 23, 0.86); --kopf-grund: rgba(0, 0, 0, 0.96);
   }
 }
 
@@ -129,14 +129,16 @@ body.blatt-offen .seiten, body.blatt-offen .seite { overflow: hidden; }
   transform: translateX(-50%);
   z-index: -1;
   border-bottom: 0.5px solid transparent;
-  transition: background-color 0.2s, border-color 0.2s;
+  transition: background-color 0.15s, border-color 0.15s;
 }
-.navleiste-fest::before {
-  background: var(--leiste);
-  -webkit-backdrop-filter: saturate(180%) blur(20px);
-  backdrop-filter: saturate(180%) blur(20px);
-  border-bottom-color: var(--trenner);
+/* Sobald Inhalt darunter läuft: fast deckender Hintergrund in Seitenfarbe – nichts scheint durch
+   oder überlappt Uhrzeit, Knöpfe und Titel */
+.navleiste-hinterlegt::before {
+  background: var(--kopf-grund);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
 }
+.navleiste-fest::before { border-bottom-color: var(--trenner); }
 .navleiste-links { display: flex; justify-content: flex-start; flex: none; }
 .navleiste-rechts { display: flex; justify-content: flex-end; align-items: center; gap: 18px; flex: none; margin-left: auto; color: var(--akzent); font-size: 17px; }
 .navleiste-titel {
@@ -308,14 +310,14 @@ body.blatt-offen .seiten, body.blatt-offen .seite { overflow: hidden; }
   color-scheme: light;
   --hintergrund: #f2f2f7; --flaeche: #ffffff; --text: #000000; --text-zweit: #6e6e73;
   --trenner: rgba(60, 60, 67, 0.18); --akzent: #007aff; --rot: #ff3b30; --gruen: #34c759;
-  --leiste: rgba(249, 249, 249, 0.86);
+  --leiste: rgba(249, 249, 249, 0.86); --kopf-grund: rgba(242, 242, 247, 0.97);
 }
 
 :root[data-darstellung='dunkel'] {
   color-scheme: dark;
   --hintergrund: #000000; --flaeche: #1c1c1e; --text: #ffffff; --text-zweit: #98989f;
   --trenner: rgba(84, 84, 88, 0.6); --akzent: #0a84ff; --rot: #ff453a; --gruen: #30d158;
-  --leiste: rgba(22, 22, 23, 0.86);
+  --leiste: rgba(22, 22, 23, 0.86); --kopf-grund: rgba(0, 0, 0, 0.96);
 }
 
 :root { --flaeche-2: color-mix(in srgb, var(--text) 6%, var(--flaeche)); }
