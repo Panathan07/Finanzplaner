@@ -21,6 +21,8 @@
   -webkit-font-smoothing: antialiased;
   -webkit-tap-highlight-color: transparent;
 }
+/* Web-App vom Home-Bildschirm: Platz unter dem Weichzeichner von iOS */
+:root.web-app { --oben-leiste: calc(var(--oben) + 30px); }
 
 @media (prefers-color-scheme: dark) {
   :root {
