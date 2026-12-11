@@ -21,12 +21,14 @@ export interface MenuePunkt {
 const KNOPF_BREITE = 84
 const LANG_DRUECKEN_MS = 500
 
-export function Wischzeile({ children, onClick, loeschen, menue, gesperrt = false, beschriftung }: {
+export function Wischzeile({ children, onClick, loeschen, menue, langDruecken, gesperrt = false, beschriftung }: {
   children: ReactNode
   onClick: () => void
   /** Wischen nach links zeigt „Löschen“ (ganz durchziehen löscht sofort) */
   loeschen?: () => void
   menue?: MenuePunkt[]
+  /** Lange drücken (Touch) führt das aus statt das Menü zu öffnen; Rechtsklick zeigt weiter das Menü */
+  langDruecken?: () => void
   /** z. B. im Auswahlmodus: kein Wischen, kein Menü */
   gesperrt?: boolean
   beschriftung?: string
@@ -59,7 +61,7 @@ export function Wischzeile({ children, onClick, loeschen, menue, gesperrt = fals
     if (e.button !== 0) return
     zug.current = { x: e.clientX, y: e.clientY, start: versatz, richtung: null, id: e.pointerId }
     klickSperre.current = false
-    if (menue && !gesperrt && e.pointerType !== 'mouse') {
+    if ((menue || langDruecken) && !gesperrt && e.pointerType !== 'mouse') {
       const { clientX: x, clientY: y } = e
       timer.current = window.setTimeout(() => {
         timer.current = null
@@ -68,7 +70,8 @@ export function Wischzeile({ children, onClick, loeschen, menue, gesperrt = fals
         setZiehtGerade(false)
         setVersatz(0)
         navigator.vibrate?.(10)
-        setMenueOrt({ x, y })
+        if (langDruecken) langDruecken()
+        else setMenueOrt({ x, y })
       }, LANG_DRUECKEN_MS)
     }
   }

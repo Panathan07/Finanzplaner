@@ -48,7 +48,7 @@ Das kann man beliebig oft wiederholen, es entstehen keine Duplikate. Einmal auf 
   - Buchungen nach Tagen
 - **Buchungen bearbeiten:**
   - **+** oder **⌘N** legt eine neue Buchung an, Antippen bearbeitet.
-  - Lange drücken (Mac: Rechtsklick) öffnet ein Menü mit Bearbeiten, Auswählen und Löschen. Löschen geht auch über „Buchung löschen“ unten im Formular.
+  - Lange drücken wählt die Buchung aus und startet den Auswahlmodus (weitere antippen, dann gemeinsam löschen). Auf dem Mac öffnet ein Rechtsklick ein Menü mit Bearbeiten, Auswählen und Löschen. Löschen geht auch über „Buchung löschen“ unten im Formular.
   - Seitlich wischen wechselt zwischen den Tabs.
   - **Mehrere löschen:** Auswählen bzw. **⌘⇧A**.
 - **Vorlagen** für häufige Buchungen (Menü oben im Monat-Tab).
