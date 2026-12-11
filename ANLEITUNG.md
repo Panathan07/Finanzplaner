@@ -57,7 +57,7 @@ Das kann man beliebig oft wiederholen, es entstehen keine Duplikate. Einmal auf 
 - **Daten:**
   - CSV-Export (über das Teilen-Menü auch per AirDrop) und CSV-Import mit Vorschau
   - Beispiel & Anleitung
-  - Notfall-Sicherung
+  - **Lokale Sicherung:** Einmal am Tag (nur bei Änderungen) sowie vor Abgleich, Import und Wiederherstellen legt die App eine Kopie aller Daten auf dem Gerät ab. Ältere werden ausgedünnt (pro Tag, Woche, Monat – bis zu einem Jahr). Jede Sicherung lässt sich zurückholen („Fehlendes zurückholen“ oder „Stand von damals übernehmen“) oder als Datei speichern. Wird die App vom Home-Bildschirm gelöscht, sind die lokalen Sicherungen weg – deshalb ab und zu „Als Datei sichern“.
 - **Einstellungen:**
   - Kategorien mit Symbol und Farbe
   - Darstellung (Hell/Dunkel/System)

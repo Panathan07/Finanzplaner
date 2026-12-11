@@ -2,7 +2,7 @@
  * Dauerhafter Speicher auf dem Gerät (IndexedDB) – ersetzt SwiftData und UserDefaults.
  *
  * Tabellen: buchungen, auftraege, vorlagen (Schlüssel = kennung) und `werte` für alles Übrige
- * (Kategorien, Basis-Stand des Abgleichs, Notfall-Sicherung, Einstellungen …).
+ * (Kategorien, Basis-Stand des Abgleichs, lokale Sicherungen, Einstellungen …).
  */
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
 import type { Buchung, Dauerauftrag, Kategorie, Vorlage } from './modelle'

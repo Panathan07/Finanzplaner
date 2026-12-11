@@ -11,6 +11,7 @@ import { DatenAnbieter, useDaten, useWert } from './daten/DatenKontext'
 import { planerAusfuehren } from './daten/aktionen'
 import { bestandLaden, dauerhaftAnfordern, kategorienSichern, type Bestand } from './daten/speicher'
 import { abgleichen, starten as syncStarten, syncEreignisse } from './sync/sync'
+import { sicherungStarten } from './daten/sicherung'
 import { TabSeiten } from './komponenten/TabSeiten'
 import { fallbackSicherstellen, standardKategorien } from './logik/kategorien'
 import { symboleLaden } from './logik/symbolLader'
@@ -96,6 +97,7 @@ function Hauptbereich() {
     const neu = () => void neuLaden()
     syncEreignisse.addEventListener('uebernommen', neu)
     void syncStarten()
+    sicherungStarten()
     return () => syncEreignisse.removeEventListener('uebernommen', neu)
   }, [neuLaden])
 

@@ -1,22 +1,22 @@
 import { useEffect, useRef, useState } from 'react'
-import { ChevronRight, CircleQuestionMark, FileInput, RefreshCw, Send, SquareArrowDown, SquareArrowUp } from 'lucide-react'
+import { ArchiveRestore, ChevronRight, CircleQuestionMark, FileInput, RefreshCw, Send, SquareArrowDown, SquareArrowUp } from 'lucide-react'
 import { Kopf, Sektion, Zeile } from '../komponenten/Liste'
 import { Feld } from '../komponenten/Felder'
 import { Dialog } from '../komponenten/Dialog'
 import { LadeAnzeige, zeichnenLassen } from '../komponenten/LadeAnzeige'
 import { aenderungen, useDaten } from '../daten/DatenKontext'
 import { altdateiUebernehmen, planerAusfuehren } from '../daten/aktionen'
-import { notfallWiederherstellen } from '../daten/notfall'
+import { sichern } from '../daten/sicherung'
 import { csvText, dateiName, fehlerText, gesamtLesen, textAusBytes, uebernehmen, type GesamtErgebnis } from '../logik/csv'
-import { SyncAnsicht } from './sync/SyncAnsicht'
+import { SyncAnsicht, zeitText } from './sync/SyncAnsicht'
 import { useSyncStatus } from '../sync/sync'
 import { BeispielAnsicht } from './daten/BeispielAnsicht'
-import { NotfallSektion } from './daten/NotfallSektion'
+import { SicherungAnsicht, useSicherungen } from './daten/SicherungAnsicht'
 import { dateienTeilbar, herunterladen, weitergeben } from './daten/teilen'
 import './daten/daten.css'
 import { nachOben, useTab } from '../komponenten/TabSeiten'
 
-type Unterseite = 'sync' | 'beispiel' | null
+type Unterseite = 'sync' | 'beispiel' | 'sicherung' | null
 
 const datumKurz = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })
 
@@ -24,7 +24,7 @@ function fehlerMeldung(e: unknown): string {
   return e instanceof Error ? e.message : String(e)
 }
 
-/** Tab „Daten“: Synchronisierung, CSV-Export und -Import, Übernahme aus der alten App, Notfall-Sicherung. */
+/** Tab „Daten“: Synchronisierung, CSV-Export und -Import, Übernahme aus der alten App, lokale Sicherung. */
 export function DatenAnsicht() {
   const [seite, setSeite] = useState<Unterseite>(null)
 
@@ -33,6 +33,7 @@ export function DatenAnsicht() {
   useEffect(() => { nachOben(scroller) }, [seite, scroller])
 
   if (seite === 'sync') return <SyncAnsicht zurueck={() => setSeite(null)} />
+  if (seite === 'sicherung') return <SicherungAnsicht zurueck={() => setSeite(null)} />
   if (seite === 'beispiel') return <BeispielAnsicht zurueck={() => setSeite(null)} />
   return <Uebersicht oeffnen={setSeite} />
 }
@@ -40,6 +41,7 @@ export function DatenAnsicht() {
 function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
   const { bestand, bestandErsetzen, neuLaden } = useDaten()
   const sync = useSyncStatus()
+  const sicherungen = useSicherungen()
   const [ladeText, setLadeText] = useState<string | null>(null)
   const [meldung, setMeldung] = useState<string | null>(null)
   const [vorschau, setVorschau] = useState<GesamtErgebnis | null>(null)
@@ -127,6 +129,7 @@ function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
     await zeichnenLassen()
     try {
       const b = aktuell.current
+      await sichern('import', { bestand: b })
       const u = uebernehmen(b, e, ersetzen)
       await bestandErsetzen({ ...b, buchungen: u.buchungen, auftraege: u.auftraege, kategorien: u.kategorien })
       const eingetragen = await planerAusfuehren()
@@ -149,6 +152,7 @@ function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
     setLadeText('Daten werden übernommen …')
     await zeichnenLassen()
     try {
+      await sichern('import', { bestand: aktuell.current })
       const n = await altdateiUebernehmen(await datei.text())
       await planerAusfuehren()
       await neuLaden()
@@ -156,23 +160,6 @@ function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
       setMeldung(`Aus der alten App übernommen: ${n.buchungen} Buchung(en), ${n.auftraege} Dauerauftrag/-aufträge, ${n.kategorien} Kategorie(n). Was schon da war, wurde erkannt und nicht verdoppelt.`)
     } catch (e) {
       setMeldung(`Übernahme fehlgeschlagen: ${fehlerMeldung(e)}`)
-    } finally {
-      setLadeText(null)
-    }
-  }
-
-  // MARK: Notfall-Sicherung
-
-  async function wiederherstellen() {
-    setMeldung(null)
-    setLadeText('Wird wiederhergestellt …')
-    await zeichnenLassen()
-    try {
-      const e = await notfallWiederherstellen(bestandErsetzen)
-      if (e.anzahl > 0 && (await planerAusfuehren()) > 0) await neuLaden()
-      setMeldung(e.meldung)
-    } catch (e) {
-      setMeldung(`Wiederherstellen fehlgeschlagen: ${fehlerMeldung(e)}`)
     } finally {
       setLadeText(null)
     }
@@ -260,7 +247,13 @@ function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
         }}
       />
 
-      <NotfallSektion deaktiviert={sync.beschaeftigt} wiederherstellen={() => void wiederherstellen()} />
+      <Sektion fuss="Regelmäßige Kopien aller Daten auf diesem Gerät – zum Zurückholen, falls etwas verloren geht.">
+        <Zeile onClick={() => oeffnen('sicherung')}>
+          <span className="daten-aktion wachsen"><ArchiveRestore size={20} /> Lokale Sicherung</span>
+          <span className="daten-wert">{sicherungen ? (sicherungen[0] ? zeitText(sicherungen[0].datum) : 'Noch keine') : ''}</span>
+          <ChevronRight size={18} className="daten-pfeil" />
+        </Zeile>
+      </Sektion>
 
       {meldung && (
         <div className="einblenden">

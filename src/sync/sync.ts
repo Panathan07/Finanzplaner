@@ -15,7 +15,7 @@ import { useSyncExternalStore } from 'react'
 import { aenderungen } from '../daten/DatenKontext'
 import { alsBestand, alsSyncDaten } from '../daten/bestand'
 import { planerAusfuehren } from '../daten/aktionen'
-import { notfallSichern } from '../daten/notfall'
+import { sichern } from '../daten/sicherung'
 import * as speicher from '../daten/speicher'
 import { gleich, leererStand, zusammenfuehren, type SyncDaten } from './abgleich'
 import { dateiLesen, dateiSchreiben, GithubFehler, type Konto } from './github'
@@ -177,7 +177,7 @@ async function einmalAbgleichen(): Promise<void> {
   } catch (e) {
     setzen({ fehler: fehlerText(e) })
     // Lokale Änderungen konnten nicht hochgeladen werden → zusätzlich auf diesem Gerät sichern
-    if (status.offen) await notfallSichern(await speicher.bestandLaden()).catch(() => undefined)
+    if (status.offen) await sichern('notfall').catch(() => undefined)
   } finally {
     setzen({ beschaeftigt: false })
   }
@@ -223,7 +223,7 @@ async function versuchen(konto: SyncKonto): Promise<{ lokalGeaendert: boolean; n
       await speicher.wertSetzen(S.basis, zusammen)
       return null
     }
-    await notfallSichern(lokalBestand)
+    await sichern('abgleich', { bestand: lokalBestand })
     await speicher.bestandErsetzen(alsBestand(zusammen))
   }
   await speicher.wertSetzen(S.basis, zusammen)

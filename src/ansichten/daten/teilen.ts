@@ -5,8 +5,8 @@
 
 const CSV_TYP = 'text/csv'
 
-function datei(inhalt: string, name: string): File {
-  return new File([inhalt], name, { type: CSV_TYP })
+function datei(inhalt: string, name: string, typ = CSV_TYP): File {
+  return new File([inhalt], name, { type: typ })
 }
 
 /** Kann dieser Browser Dateien über das Teilen-Menü weitergeben? */
@@ -24,8 +24,8 @@ export function dateienTeilbar(): boolean {
 export type Weitergabe = 'geteilt' | 'abgebrochen' | 'geladen'
 
 /** Als Download speichern (<a download>) */
-export function herunterladen(inhalt: string, name: string): void {
-  const url = URL.createObjectURL(new Blob([inhalt], { type: `${CSV_TYP};charset=utf-8` }))
+export function herunterladen(inhalt: string, name: string, typ = CSV_TYP): void {
+  const url = URL.createObjectURL(new Blob([inhalt], { type: `${typ};charset=utf-8` }))
   const a = document.createElement('a')
   a.href = url
   a.download = name
@@ -42,8 +42,8 @@ export function herunterladen(inhalt: string, name: string): void {
  * Teilen-Menü öffnen, wenn möglich – sonst herunterladen.
  * Abbrechen im Teilen-Menü ist kein Fehler; andere Fehler werden weitergereicht.
  */
-export async function weitergeben(inhalt: string, name: string, titel: string): Promise<Weitergabe> {
-  const f = datei(inhalt, name)
+export async function weitergeben(inhalt: string, name: string, titel: string, typ = CSV_TYP): Promise<Weitergabe> {
+  const f = datei(inhalt, name, typ)
   if (typeof navigator.share === 'function' && navigator.canShare?.({ files: [f] })) {
     try {
       await navigator.share({ files: [f], title: titel })
@@ -53,6 +53,6 @@ export async function weitergeben(inhalt: string, name: string, titel: string): 
       throw e
     }
   }
-  herunterladen(inhalt, name)
+  herunterladen(inhalt, name, typ)
   return 'geladen'
 }
