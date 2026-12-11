@@ -124,6 +124,23 @@ button { font: inherit; color: inherit; background: none; border: 0; padding: 0;
   backdrop-filter: saturate(180%) blur(20px);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   border-top: 0.5px solid var(--trenner);
+  /* eigene Ebene: bleibt beim Scrollen am unteren Rand (Chrome/Safari auf iOS) */
+  transform: translateZ(0);
+}
+
+/* Fläche unter der Leiste verlängern: Während Chromes Symbolleiste ein- und ausfährt,
+   entsteht kurz eine Lücke unter der Leiste – sie zeigt dann Leistenfarbe statt Inhalt */
+.tableiste::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 100%;
+  height: 160px;
+  background: var(--leiste);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  pointer-events: none;
 }
 
 .tab {
