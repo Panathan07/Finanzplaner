@@ -1,0 +1,103 @@
+/* Tab „Planung“ und Dauerauftrag-Formular */
+
+/* Großer Betrag mittig, € direkt dahinter (wie im Buchungsformular) */
+.betrag-gross {
+  justify-content: center;
+  align-items: baseline;
+  gap: 4px;
+  padding: 14px 16px;
+  cursor: text;
+  font-family: ui-rounded, -apple-system, 'SF Pro Rounded', system-ui, sans-serif;
+  font-size: 40px;
+  font-weight: 600;
+}
+.betrag-eingabe {
+  min-width: 2ch;
+  max-width: 100%;
+  border: 0;
+  outline: 0;
+  padding: 0;
+  background: transparent;
+  font: inherit;
+  text-align: right;
+  transition: width 0.15s ease-out;
+}
+.betrag-eingabe::placeholder { color: var(--text-zweit); opacity: 0.5; }
+.betrag-euro { color: var(--text-zweit); }
+
+/* Stepper (− | +) */
+.stepper {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 8px;
+  background: var(--flaeche-2);
+}
+.stepper button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 32px;
+  color: var(--text);
+}
+.stepper button:disabled { opacity: 0.3; cursor: default; }
+.stepper button:not(:disabled):active { background: var(--trenner); }
+.stepper-trenner { width: 0.5px; height: 18px; background: var(--trenner); }
+
+/* Aufklappende Zeilen (Eigener Rhythmus, Enddatum …) */
+.einblenden-rutsch {
+  border-top: 0.5px solid var(--trenner);
+  animation: rutschen 0.25s ease-out;
+}
+.einblenden-rutsch + .zeile { border-top: 0.5px solid var(--trenner); }
+
+@keyframes rutschen {
+  from { opacity: 0; transform: translateY(-6px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Inhalt beim Umschalten (Daueraufträge / Vorschau) */
+.planung-wechsel { animation: rutschen 0.25s ease-out; }
+
+.knopf-symbol {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: var(--akzent);
+}
+.knopf-symbol:active { background: var(--trenner); }
+
+/* Zeilen der Daueraufträge */
+.auftrag-zeile { user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; transition: opacity 0.25s; }
+.auftrag-zeile.blass { opacity: 0.6; }
+.auftrag-text { display: flex; flex-direction: column; gap: 2px; }
+.auftrag-titel { display: flex; align-items: center; gap: 4px; }
+.auftrag-rechts { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: none; }
+.pause-symbol { color: #ff9500; flex: none; }
+.winzig { font-size: 11px; }
+
+/* Geplanter Termin: gestrichelter Rand ums Symbol, Betrag blasser */
+.geplant-symbol { position: relative; flex: none; display: inline-flex; border-radius: 50%; }
+.geplant-symbol::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px dashed currentColor;
+  opacity: 0.4;
+}
+.geplant-symbol .kategorie-symbol { opacity: 0.75; }
+.blass-betrag { opacity: 0.7; }
+
+/* Monatskopf in der Vorschau: Name links, Saldo rechts (ohne Großbuchstaben) */
+.vorschau-kopf {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 16px 6px;
+  font-size: 13px;
+  color: var(--text-zweit);
+}

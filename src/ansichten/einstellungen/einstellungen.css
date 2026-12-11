@@ -1,0 +1,94 @@
+/* Einstellungen: Kategorien-Liste, Bearbeiten-Modus, Kategorie-Formular */
+
+/* Leiste über dem großen Titel (wie die Toolbar auf dem iPhone) */
+.einst-leiste {
+  display: flex; justify-content: flex-end; min-height: 32px; padding: 6px 4px 0; font-size: 17px;
+}
+.einst-leiste button { white-space: nowrap; transition: font-weight 0.25s; }
+
+/* ---------- Kategorie-Zeilen ---------- */
+
+.einst-kat-zeile {
+  position: relative; padding-top: 6px; padding-bottom: 6px; background: var(--flaeche);
+  touch-action: pan-y;
+}
+.einst-kat-zeile.gezogen {
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18); border-radius: 10px; opacity: 0.96; cursor: grabbing;
+}
+.einst-kat-haupt {
+  flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 40px; text-align: left;
+  border-radius: 8px; transition: background 0.25s;
+}
+.einst-kat-haupt:active { background: var(--trenner); }
+.einst-schloss { flex: none; }
+.einst-anzahl { flex: none; transition: opacity 0.25s; }
+/* Schmale Bildschirme: im Bearbeiten-Modus Platz für Pfeile und Griff schaffen */
+@media (max-width: 480px) {
+  .einst-kat-zeile.bearbeiten .einst-anzahl { display: none; }
+  .einst-werkzeuge button { width: 30px; }
+}
+
+/* Werkzeuge im Bearbeiten-Modus gleiten herein */
+.einst-werkzeuge {
+  flex: none; display: flex; align-items: center; gap: 2px; max-width: 0; margin-left: -12px; opacity: 0;
+  overflow: hidden; transition: max-width 0.25s ease, opacity 0.25s ease, margin 0.25s ease;
+}
+.einst-werkzeuge.sichtbar { max-width: 120px; margin-left: 0; opacity: 1; }
+.einst-werkzeuge button {
+  display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 36px;
+  border-radius: 8px; color: var(--akzent); transition: opacity 0.25s, background 0.25s;
+}
+.einst-werkzeuge button:active { background: var(--trenner); }
+.einst-werkzeuge button:disabled { opacity: 0.3; cursor: default; }
+.einst-griff {
+  display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 40px;
+  color: var(--text-zweit); cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none;
+}
+.einst-griff:active { cursor: grabbing; }
+
+.einst-hinzufuegen { display: inline-flex; align-items: center; gap: 10px; color: var(--akzent); }
+
+.einst-ganz { width: 100%; text-align: left; transition: opacity 0.25s; }
+.einst-ganz:disabled { color: var(--text-zweit); opacity: 0.6; cursor: default; }
+
+/* ---------- Formular ---------- */
+
+.einst-vorschau {
+  display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 16px;
+}
+.einst-vorschau strong { font-size: 17px; }
+.einst-vorschau .kategorie-symbol { transition: background 0.25s, color 0.25s; }
+
+.einst-farben {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(36px, 1fr)); gap: 10px; padding: 14px 16px;
+  justify-items: center;
+}
+.einst-farbe {
+  width: 30px; height: 30px; border-radius: 50%;
+  box-shadow: 0 0 0 0 var(--flaeche), 0 0 0 0 var(--text);
+  transition: box-shadow 0.25s ease, transform 0.25s ease;
+}
+.einst-farbe:active { transform: scale(0.9); }
+.einst-farbe.gewaehlt { box-shadow: 0 0 0 3px var(--flaeche), 0 0 0 5.5px var(--text); }
+.einst-farben + .zeile { border-top: 0.5px solid var(--trenner); }
+
+.einst-farbwahl {
+  width: 44px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: none; cursor: pointer;
+}
+.einst-farbwahl::-webkit-color-swatch-wrapper { padding: 0; }
+.einst-farbwahl::-webkit-color-swatch { border: 0; border-radius: 8px; }
+.einst-farbwahl::-moz-color-swatch { border: 0; border-radius: 8px; }
+
+.einst-symbole {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 6px; padding: 10px 12px;
+}
+.zeile + .einst-symbole, .einst-symbole + .zeile { border-top: 0.5px solid var(--trenner); }
+.einst-symbol {
+  display: inline-flex; align-items: center; justify-content: center; height: 40px; border-radius: 8px;
+  color: var(--text); transition: background 0.25s, color 0.25s;
+}
+.einst-symbol:hover { background: var(--flaeche-2); }
+.einst-symbol.gewaehlt:hover { filter: brightness(1.05); }
+
+.einst-leeren { display: inline-flex; flex: none; }
+input[type='search'].eingabe::-webkit-search-cancel-button { display: none; }

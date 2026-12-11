@@ -1,0 +1,58 @@
+/**
+ * Dateien aus der App herausgeben: über das Teilen-Menü des Systems (iPhone/Mac – mit AirDrop,
+ * „In Dateien sichern“ …) oder, wo das nicht geht, als normaler Download.
+ */
+
+const CSV_TYP = 'text/csv'
+
+function datei(inhalt: string, name: string): File {
+  return new File([inhalt], name, { type: CSV_TYP })
+}
+
+/** Kann dieser Browser Dateien über das Teilen-Menü weitergeben? */
+export function dateienTeilbar(): boolean {
+  try {
+    const probe = datei('x', 'probe.csv')
+    return typeof navigator !== 'undefined' && typeof navigator.share === 'function'
+      && navigator.canShare?.({ files: [probe] }) === true
+  } catch {
+    return false
+  }
+}
+
+/** Ergebnis der Weitergabe */
+export type Weitergabe = 'geteilt' | 'abgebrochen' | 'geladen'
+
+/** Als Download speichern (<a download>) */
+export function herunterladen(inhalt: string, name: string): void {
+  const url = URL.createObjectURL(new Blob([inhalt], { type: `${CSV_TYP};charset=utf-8` }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = name
+  a.rel = 'noopener'
+  a.style.display = 'none'
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  // Safari braucht die Adresse noch einen Moment
+  setTimeout(() => URL.revokeObjectURL(url), 30_000)
+}
+
+/**
+ * Teilen-Menü öffnen, wenn möglich – sonst herunterladen.
+ * Abbrechen im Teilen-Menü ist kein Fehler; andere Fehler werden weitergereicht.
+ */
+export async function weitergeben(inhalt: string, name: string, titel: string): Promise<Weitergabe> {
+  const f = datei(inhalt, name)
+  if (typeof navigator.share === 'function' && navigator.canShare?.({ files: [f] })) {
+    try {
+      await navigator.share({ files: [f], title: titel })
+      return 'geteilt'
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'AbortError') return 'abgebrochen'
+      throw e
+    }
+  }
+  herunterladen(inhalt, name)
+  return 'geladen'
+}

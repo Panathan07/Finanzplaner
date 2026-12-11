@@ -1,0 +1,22 @@
+.sync-seite { animation: einblenden 0.25s ease; }
+
+.sync-intro { display: flex; align-items: center; gap: 12px; font-weight: 600; color: var(--akzent); }
+.sync-intro span { color: var(--text); }
+
+.sync-link { justify-content: space-between; color: var(--akzent); text-decoration: none; }
+
+.sync-ziel { display: inline-flex; align-items: center; gap: 6px; }
+
+.sync-fehler, .sync-ok { display: flex; align-items: flex-start; gap: 8px; font-size: 15px; line-height: 1.35; }
+.sync-fehler { color: var(--rot); }
+.sync-ok { color: var(--gruen); }
+.sync-fehler svg, .sync-ok svg { flex: none; margin-top: 1px; }
+
+.zeilen-knopf svg { margin-right: 6px; }
+
+@keyframes sync-drehen { to { transform: rotate(360deg); } }
+.sync-dreht { animation: sync-drehen 1s linear infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .sync-dreht { animation: none; }
+}

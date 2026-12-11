@@ -1,0 +1,52 @@
+/* Tab „Daten“ und „Beispiel & Anleitung“ */
+
+.daten .sektion-fuss { white-space: pre-line; }
+.daten .dialog-text p { white-space: pre-line; }
+
+.daten-aktion { display: inline-flex; align-items: center; gap: 12px; color: var(--akzent); }
+.daten-aktion.daten-aus { color: var(--text-zweit); opacity: 0.6; }
+.daten-aktion svg { flex: none; }
+.daten-wert { display: inline-flex; align-items: center; gap: 8px; color: var(--text-zweit); }
+.daten-pfeil { flex: none; color: var(--text-zweit); opacity: 0.6; }
+.daten-kreis { width: 16px; height: 16px; margin: 0; border-width: 2px; }
+.daten-symbol { flex: none; }
+
+/* Zeile ohne Aktion bei deaktiviertem Knopf: kein Hand-Zeiger */
+.daten div.zeile .daten-aus { cursor: default; }
+
+.meldung { white-space: pre-line; line-height: 1.4; }
+.klein-text { font-size: 15px; line-height: 1.35; }
+
+/* Beispieltabelle */
+.beispiel-rollen { overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 10px 16px; }
+.beispiel-tabelle { border-collapse: collapse; font-size: 12px; white-space: nowrap; }
+.beispiel-tabelle th, .beispiel-tabelle td { padding: 4px 18px 4px 0; text-align: left; }
+.beispiel-tabelle th:last-child, .beispiel-tabelle td:last-child { padding-right: 0; }
+.beispiel-tabelle th { font-weight: 700; border-bottom: 0.5px solid var(--trenner); padding-bottom: 8px; }
+.beispiel-tabelle tbody tr:first-child td { padding-top: 8px; }
+.beispiel-tabelle th.pflicht { color: var(--akzent); }
+.beispiel-tabelle .rechts { text-align: right; }
+
+/* Spalten im Detail */
+.spalten-info { flex-direction: column; align-items: stretch; gap: 3px; }
+.spalten-kopf { display: flex; align-items: center; gap: 6px; }
+.spalten-kopf strong { font-size: 17px; font-weight: 600; }
+.spalten-info p { margin: 0; font-size: 15px; line-height: 1.35; color: var(--text-zweit); }
+.marke {
+  font-size: 11px; font-weight: 600; padding: 2px 6px; border-radius: 999px;
+  color: var(--text-zweit); background: color-mix(in srgb, #8e8e93 18%, transparent);
+}
+.marke-pflicht { color: var(--akzent); background: color-mix(in srgb, var(--akzent) 18%, transparent); }
+
+/* Erlaubte Kategorien als Chips */
+.kategorie-gruppe { flex-direction: column; align-items: stretch; gap: 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip {
+  display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; font-size: 12px;
+}
+
+/* Rohtext */
+.rohtext {
+  margin: 0; font: 12px ui-monospace, 'SF Mono', Menlo, monospace; white-space: pre; overflow-x: auto;
+  user-select: text; -webkit-user-select: text; display: block;
+}

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { ChevronLeft } from 'lucide-react'
 
 /** Gruppierte Liste im iOS-Stil (wie `Liste`/`Section` in der Swift-App). */
 export function Sektion({ titel, fuss, children }: { titel?: string; fuss?: ReactNode; children: ReactNode }) {
@@ -22,13 +23,20 @@ export function Zeile({ children, onClick }: { children: ReactNode; onClick?: ()
   return <div className="zeile">{children}</div>
 }
 
-/** Seitenkopf mit großem Titel */
-export function Kopf({ titel, rechts }: { titel: string; rechts?: ReactNode }) {
+/** Seitenkopf mit großem Titel; mit `zurueck` als Unterseite (‹ Zurück) */
+export function Kopf({ titel, rechts, zurueck }: { titel: string; rechts?: ReactNode; zurueck?: { text?: string; ausfuehren: () => void } }) {
   return (
-    <header className="kopf">
-      <h1>{titel}</h1>
-      {rechts && <div className="kopf-rechts">{rechts}</div>}
-    </header>
+    <>
+      {zurueck && (
+        <button className="kopf-zurueck" onClick={zurueck.ausfuehren}>
+          <ChevronLeft size={24} strokeWidth={2.4} /> {zurueck.text ?? 'Zurück'}
+        </button>
+      )}
+      <header className="kopf">
+        <h1>{titel}</h1>
+        {rechts && <div className="kopf-rechts">{rechts}</div>}
+      </header>
+    </>
   )
 }
 

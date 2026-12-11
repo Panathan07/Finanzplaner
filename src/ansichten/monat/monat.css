@@ -1,0 +1,176 @@
+/* Monatsansicht, Buchungsformular, Vorlagen – ergänzt styles.css */
+
+.akzent { color: var(--akzent); }
+.mit-symbol { display: inline-flex; align-items: center; gap: 5px; }
+.einblenden-kurz { animation: einblenden 0.25s ease-out; }
+.seite-hinein { animation: von-rechts 0.25s ease-out; }
+
+@keyframes von-rechts { from { opacity: 0; transform: translateX(24px); } }
+@keyframes von-links { from { opacity: 0; transform: translateX(-24px); } }
+.monat-von-rechts { animation: von-rechts 0.25s ease-out; }
+.monat-von-links { animation: von-links 0.25s ease-out; }
+
+/* ---------- Kopf-Knöpfe ---------- */
+
+.kopf-knopf {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 32px;
+  color: var(--akzent); border-radius: 8px; transition: opacity 0.2s;
+}
+.kopf-knopf:disabled { color: var(--text-zweit); opacity: 0.5; cursor: default; }
+.kopf-knopf:not(:disabled):active { opacity: 0.5; }
+.kopf-knopf-text { font-size: 17px; white-space: nowrap; animation: einblenden 0.25s ease-out; }
+
+/* ---------- Monatswähler & Zusammenfassung ---------- */
+
+.monats-waehler { justify-content: space-between; padding-top: 8px; padding-bottom: 8px; }
+.monats-titel { display: flex; flex-direction: column; align-items: center; gap: 2px; text-transform: none; }
+.monats-titel .fett { font-size: 17px; }
+
+.zusammenfassung { display: flex; align-items: center; gap: 20px; width: 100%; padding: 6px 0; }
+.kennzahlen { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.kennzahl { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 15px; }
+.trennlinie { width: 100%; margin: 0; border: 0; border-top: 0.5px solid var(--trenner); }
+.saldo {
+  font-size: 22px; font-weight: 700; font-family: ui-rounded, -apple-system, system-ui, sans-serif;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: color 0.25s;
+}
+
+/* Ring */
+.ring { position: relative; flex: none; }
+.ring svg { display: block; }
+.ring-stueck { transition: stroke-dasharray 0.25s ease, stroke-dashoffset 0.25s ease; }
+.ring-mitte {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+}
+.ring-quote { font-size: 17px; font-weight: 600; line-height: 1.1; }
+.ring-text { font-size: 11px; }
+
+/* ---------- Kategorien ---------- */
+
+.kat-zeile { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 2px 0; }
+.kat-oben { display: flex; align-items: center; gap: 8px; }
+.kat-symbol { flex: none; width: 24px; display: inline-flex; justify-content: center; }
+.kat-anteil { width: 40px; text-align: right; }
+.kat-pfeil { flex: none; margin-right: -4px; }
+.balken { height: 4px; border-radius: 2px; background: var(--trenner); overflow: hidden; }
+.balken-fuellung { height: 100%; border-radius: 2px; transition: width 0.25s ease; }
+
+/* ---------- Kopfzeilen mit Inhalt rechts (Tage, Geplant) ---------- */
+
+.monat-kopfzeile {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  margin-right: 16px; text-transform: none; font-size: 15px;
+}
+.tages-kopf > :first-child { color: var(--text); font-weight: 600; }
+.tages-kopf button { font-size: 15px; }
+
+/* ---------- Buchungszeilen ---------- */
+
+.buchung-zeile { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
+.buchung-titel { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.buchung-betrag { flex: none; white-space: nowrap; }
+.blass { opacity: 0.7; }
+.geplant-symbol { border: 1px dashed; }
+button.zeile:disabled { cursor: default; }
+
+/* Auswahlmodus */
+.auswahl-kreis {
+  flex: none; display: inline-flex; color: var(--text-zweit);
+  animation: auftauchen-kreis 0.25s ease-out;
+}
+.auswahl-kreis.an { color: var(--akzent); }
+@keyframes auftauchen-kreis { from { transform: scale(0.4); opacity: 0; } }
+
+.auswahl-leiste {
+  position: fixed; left: 0; right: 0; bottom: calc(var(--unten) + 56px); z-index: 5;
+  display: flex; justify-content: center; padding: 10px 16px; pointer-events: none;
+  animation: hochschieben-leiste 0.25s ease-out;
+}
+@keyframes hochschieben-leiste { from { transform: translateY(20px); opacity: 0; } }
+.auswahl-loeschen {
+  pointer-events: auto; display: inline-flex; align-items: center; gap: 8px; padding: 12px 22px;
+  border-radius: 999px; background: var(--flaeche); color: var(--rot); font-weight: 600;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.18); transition: color 0.2s, opacity 0.2s;
+}
+.auswahl-loeschen:disabled { color: var(--text-zweit); cursor: default; }
+.monat-auswahl { padding-bottom: 64px; }
+
+/* ---------- Wischen zum Löschen ---------- */
+
+.wisch-rahmen { position: relative; overflow: hidden; }
+.wisch-rahmen + .wisch-rahmen,
+.zeile + .wisch-rahmen,
+.wisch-rahmen + .zeile { border-top: 0.5px solid var(--trenner); }
+.wisch-inhalt {
+  position: relative; background: var(--flaeche); touch-action: pan-y;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+.wisch-federn { transition: transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1); }
+.wisch-loeschen {
+  position: absolute; top: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center;
+  gap: 6px; background: var(--rot); color: #fff; font-weight: 600; font-size: 15px; white-space: nowrap;
+}
+
+/* ---------- Kontextmenü ---------- */
+
+.menue-hintergrund { position: fixed; inset: 0; z-index: 25; }
+.menue {
+  position: fixed; min-width: 250px; max-width: calc(100vw - 16px); max-height: 70dvh; overflow-y: auto;
+  border-radius: 13px; background: color-mix(in srgb, var(--flaeche) 94%, transparent);
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25); animation: menue-auf 0.18s ease-out; transform-origin: top;
+}
+@keyframes menue-auf { from { transform: scale(0.92); opacity: 0; } }
+.menue-ueberschrift { padding: 10px 16px 6px; font-size: 13px; color: var(--text-zweit); }
+.menue-punkt {
+  display: flex; align-items: center; gap: 12px; width: 100%; padding: 11px 16px; font-size: 17px; text-align: left;
+}
+.menue-punkt + .menue-punkt { border-top: 0.5px solid var(--trenner); }
+.menue-punkt.menue-trenner { border-top: 8px solid var(--trenner); }
+.menue-punkt:active, .menue-punkt:hover { background: var(--trenner); }
+.menue-punkt.rot { color: var(--rot); }
+
+/* ---------- Buchungsformular ---------- */
+
+.betrag-zeile { justify-content: center; align-items: baseline; gap: 4px; cursor: text; padding-top: 12px; padding-bottom: 12px; }
+.betrag-mass, .betrag-euro {
+  font-family: ui-rounded, -apple-system, system-ui, sans-serif; font-size: 40px; font-weight: 600; line-height: 1.15;
+}
+.betrag-mass { display: inline-grid; min-width: 1ch; max-width: calc(100% - 40px); }
+.betrag-mass > * { grid-area: 1 / 1; font: inherit; font-variant-numeric: tabular-nums; }
+.betrag-spiegel { visibility: hidden; white-space: pre; padding-right: 2px; }
+.betrag-eingabe {
+  width: 0; min-width: 100%; border: 0; outline: 0; padding: 0; background: transparent; text-align: right; color: var(--text);
+}
+.betrag-eingabe::placeholder { color: var(--text-zweit); opacity: 0.5; }
+
+.bezeichnung-stift { flex: none; width: 24px; }
+.bezeichnung-eingabe { font-size: 20px; font-weight: 600; }
+.bezeichnung-eingabe::placeholder { font-weight: 600; color: var(--text-zweit); opacity: 0.6; }
+
+.neu-vorschlag { animation: von-oben 0.25s ease-out; }
+@keyframes von-oben { from { opacity: 0; transform: translateY(-8px); } }
+.neu-vorschlag-symbol { flex: none; width: 30px; display: inline-flex; justify-content: center; color: var(--akzent); }
+.klein-titel { font-size: 15px; }
+.knopf-klein {
+  flex: none; padding: 5px 11px; border-radius: 999px; font-size: 14px; font-weight: 500;
+  background: color-mix(in srgb, var(--akzent) 14%, transparent); color: var(--akzent);
+}
+.knopf-voll { background: var(--akzent); color: #fff; }
+
+.stepper { flex: none; display: inline-flex; border-radius: 8px; background: var(--flaeche-2); overflow: hidden; }
+.stepper button { padding: 6px 14px; display: inline-flex; color: var(--text); }
+.stepper button + button { border-left: 0.5px solid var(--trenner); }
+.stepper button:disabled { opacity: 0.35; cursor: default; }
+
+/* ---------- Vorlagen ---------- */
+
+.vorlagen-leiste {
+  display: flex; gap: 8px; padding: 10px 12px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+}
+.vorlagen-leiste::-webkit-scrollbar { display: none; }
+.vorlage-chip {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px;
+  border: 1.5px solid transparent; font-size: 15px; white-space: nowrap; transition: background 0.2s, border-color 0.2s;
+}

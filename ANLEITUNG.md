@@ -1,0 +1,73 @@
+# Finanzplaner – Web-App für iPhone und Mac
+
+Die App läuft im Browser und wird wie eine normale App installiert – **ohne Xcode, ohne 7-Tage-Ablauf**.
+
+**Adresse:** https://panathan07.github.io/Finanzplaner/
+
+## Installieren
+
+### iPhone
+1. Adresse in **Safari** öffnen.
+2. Teilen-Knopf → **Zum Home-Bildschirm** → Hinzufügen.
+3. Ab jetzt über das Symbol starten: Vollbild, funktioniert auch offline.
+
+### Mac
+- **Safari:** Ablage › **Zum Dock hinzufügen …**
+- **Chrome/Edge:** Symbol „Installieren“ rechts in der Adressleiste.
+
+Updates kommen automatisch. Wenn unten „Neue Version verfügbar“ erscheint, auf **Neu laden** tippen.
+
+## Synchronisierung einrichten (einmalig)
+
+Die Daten liegen auf jedem Gerät lokal und werden **verschlüsselt** über ein privates GitHub-Repository abgeglichen. Es gibt keinen eigenen Server, und GitHub sieht nur unlesbare Daten.
+
+1. Auf github.com ein **privates** Repository anlegen, z. B. `finanzplaner-daten`.
+2. Einen **Fine-grained Token** erstellen (Settings › Developer settings › Personal access tokens):
+   - Repository access: *Only select repositories* → das Daten-Repository
+   - Permissions › **Contents: Read and write**
+   - Ablaufdatum möglichst spät setzen. Wenn er abläuft, in der App unter Synchronisierung › „Neuen Token eintragen …“ einen neuen eingeben.
+3. In der App: **Daten › Synchronisierung**. Repository (`name/finanzplaner-daten`) und Token eingeben, dann **Verbindung testen**, eine **Passphrase** festlegen und **Einschalten** wählen.
+4. Auf dem zweiten Gerät dasselbe mit **demselben Token und derselben Passphrase**. Auf dem ersten Gerät kopiert „Token kopieren“ den Token (über die Zwischenablage kommt er per Handoff aufs iPhone). Vorhandene Daten werden zusammengeführt, nichts wird gelöscht.
+
+Abgeglichen wird beim Öffnen (höchstens alle 15 Minuten), beim Verlassen der App, einige Minuten nach einer Änderung und jederzeit über „Jetzt synchronisieren“.
+
+> **Passphrase gut aufbewahren.** Ohne sie sind die Daten im Repository nicht lesbar. Die Daten auf deinen Geräten bleiben aber erhalten.
+
+## Daten aus der alten iPhone-/Mac-App übernehmen
+
+1. In der alten App auf dem Mac einmal **Jetzt synchronisieren** wählen.
+2. In der Web-App **Daten › Aus alter App übernehmen …** wählen und die Datei `Finanzen-Sync.json` aus dem Sync-Ordner (iCloud Drive) auswählen.
+
+Das kann man beliebig oft wiederholen, es entstehen keine Duplikate. Einmal auf einem Gerät reicht, die Synchronisierung bringt die Daten auf die anderen.
+
+## Funktionen
+
+- **Monat:**
+  - Saldo, Ausgaben-Ring und Ausgaben nach Kategorie
+  - geplante Daueraufträge mit Prognose
+  - Buchungen nach Tagen
+- **Buchungen bearbeiten:**
+  - **+** oder **⌘N** legt eine neue Buchung an, Antippen bearbeitet.
+  - Nach links wischen oder lange drücken bzw. Rechtsklick löscht.
+  - **Mehrere löschen:** Auswählen bzw. **⌘⇧A**.
+- **Vorlagen** für häufige Buchungen (Menü oben im Monat-Tab).
+- **Jahr:** Einnahmen und Ausgaben pro Monat sowie Jahressummen.
+- **Planung:** Daueraufträge (Miete, Gehalt, Abos …) mit Rhythmus, Ende und Pause. Fällige Termine werden automatisch eingetragen.
+- **Daten:**
+  - CSV-Export (über das Teilen-Menü auch per AirDrop) und CSV-Import mit Vorschau
+  - Beispiel & Anleitung
+  - Notfall-Sicherung
+- **Einstellungen:**
+  - Kategorien mit Symbol und Farbe
+  - Darstellung (Hell/Dunkel/System)
+  - abgelehnte Kategorie-Vorschläge zurücksetzen
+
+## Entwicklung
+
+Einmalig `npm install` ausführen, danach:
+
+- `npm run dev` startet die lokale Vorschau.
+- `npm test` führt die Tests aus.
+- `npm run build` erstellt die fertige Version.
+
+Jeder Push auf `main` baut und veröffentlicht automatisch über GitHub Actions.

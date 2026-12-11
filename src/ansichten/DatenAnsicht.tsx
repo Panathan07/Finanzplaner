@@ -1,14 +1,286 @@
-import { Table2 } from 'lucide-react'
-import { Kopf, Leer, Sektion } from '../komponenten/Liste'
+import { useEffect, useRef, useState } from 'react'
+import { ChevronRight, CircleQuestionMark, FileInput, RefreshCw, Send, SquareArrowDown, SquareArrowUp } from 'lucide-react'
+import { Kopf, Sektion, Zeile } from '../komponenten/Liste'
+import { Feld } from '../komponenten/Felder'
+import { Dialog } from '../komponenten/Dialog'
+import { LadeAnzeige, zeichnenLassen } from '../komponenten/LadeAnzeige'
+import { aenderungen, useDaten } from '../daten/DatenKontext'
+import { altdateiUebernehmen, planerAusfuehren } from '../daten/aktionen'
+import { notfallWiederherstellen } from '../daten/notfall'
+import { csvText, dateiName, fehlerText, gesamtLesen, textAusBytes, uebernehmen, type GesamtErgebnis } from '../logik/csv'
+import { SyncAnsicht } from './sync/SyncAnsicht'
+import { useSyncStatus } from '../sync/sync'
+import { BeispielAnsicht } from './daten/BeispielAnsicht'
+import { NotfallSektion } from './daten/NotfallSektion'
+import { dateienTeilbar, herunterladen, weitergeben } from './daten/teilen'
+import './daten/daten.css'
 
-/** Platzhalter – wird in den nächsten Schritten mit der echten Funktion gefüllt. */
+type Unterseite = 'sync' | 'beispiel' | null
+
+const datumKurz = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })
+
+function fehlerMeldung(e: unknown): string {
+  return e instanceof Error ? e.message : String(e)
+}
+
+/** Tab „Daten“: Synchronisierung, CSV-Export und -Import, Übernahme aus der alten App, Notfall-Sicherung. */
 export function DatenAnsicht() {
+  const [seite, setSeite] = useState<Unterseite>(null)
+
+  // Beim Wechsel der Seite nach oben (wie ein NavigationLink)
+  useEffect(() => { window.scrollTo(0, 0) }, [seite])
+
+  if (seite === 'sync') return <SyncAnsicht zurueck={() => setSeite(null)} />
+  if (seite === 'beispiel') return <BeispielAnsicht zurueck={() => setSeite(null)} />
+  return <Uebersicht oeffnen={setSeite} />
+}
+
+function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
+  const { bestand, bestandErsetzen, neuLaden } = useDaten()
+  const sync = useSyncStatus()
+  const [ladeText, setLadeText] = useState<string | null>(null)
+  const [meldung, setMeldung] = useState<string | null>(null)
+  const [vorschau, setVorschau] = useState<GesamtErgebnis | null>(null)
+  const [teilbar] = useState(dateienTeilbar)
+  const importFeld = useRef<HTMLInputElement>(null)
+  const altFeld = useRef<HTMLInputElement>(null)
+
+  // Immer der neueste Bestand – auch in Rückfragen, die vor einer Änderung geöffnet wurden
+  const aktuell = useRef(bestand)
+  aktuell.current = bestand
+
+  const buchungen = bestand.buchungen
+  const zeitraum = (() => {
+    if (buchungen.length === 0) return null
+    let min = buchungen[0].datum, max = min
+    for (const b of buchungen) { if (b.datum < min) min = b.datum; if (b.datum > max) max = b.datum }
+    return `${datumKurz.format(min)} – ${datumKurz.format(max)}`
+  })()
+
+  // MARK: Export
+
+  /** perAirDrop: Teilen-Menü (bietet AirDrop an) und danach ein Hinweis für das andere Gerät */
+  async function exportieren(perAirDrop = false) {
+    setMeldung(null)
+    const inhalt = csvText(aktuell.current.buchungen)
+    const name = dateiName()
+    try {
+      if (teilbar) {
+        // Ohne Wartezeit: Das Teilen-Menü darf nur direkt nach dem Tippen geöffnet werden
+        const ergebnis = await weitergeben(inhalt, name, 'Buchungen')
+        if (ergebnis === 'geteilt' && perAirDrop) {
+          setMeldung('Gesendet. Auf dem anderen Gerät liegt die Datei im Ordner „Downloads“ bzw. in „Dateien“ – dort in dieser App unter Daten › Importieren einlesen.')
+        }
+      } else {
+        setLadeText('Export wird erstellt …')
+        await zeichnenLassen()
+        herunterladen(inhalt, name)
+        setMeldung(`Export gespeichert: ${name}`)
+      }
+    } catch (e) {
+      setMeldung(`Export fehlgeschlagen: ${fehlerMeldung(e)}`)
+    } finally {
+      setLadeText(null)
+    }
+  }
+
+  // MARK: Import
+
+  async function dateiGewaehlt(datei: File) {
+    setMeldung(null)
+    setLadeText('Datei wird gelesen …')
+    await zeichnenLassen()
+    try {
+      const text = textAusBytes(new Uint8Array(await datei.arrayBuffer()))
+      const e = gesamtLesen(text, { kategorien: aktuell.current.kategorien })
+      if (e.istLeer) {
+        setMeldung('In der Datei wurden keine lesbaren Daten gefunden.' + fehlerText(e.fehlerhafteZeilen)
+          + (e.unbekannteTabellen > 0 ? ` ${e.unbekannteTabellen} Tabelle(n) wurden nicht erkannt – stimmen die Spaltennamen?` : ''))
+      } else {
+        setVorschau(e)   // öffnet die Rückfrage
+      }
+    } catch (e) {
+      setMeldung(fehlerMeldung(e))
+    } finally {
+      setLadeText(null)
+    }
+  }
+
+  function vorschauText(e: GesamtErgebnis): string {
+    const gefunden: string[] = []
+    if (e.kategorien.length > 0) gefunden.push(`${e.kategorien.length} Kategorien`)
+    if (e.auftraege.length > 0) gefunden.push(`${e.auftraege.length} Daueraufträge`)
+    if (e.buchungen.length > 0) gefunden.push(`${e.buchungen.length} Buchungen`)
+    let text = `Gefunden: ${gefunden.join(', ')}.`
+    text += fehlerText(e.fehlerhafteZeilen)
+    if (e.unbekannteTabellen > 0) text += ` ${e.unbekannteTabellen} Tabelle(n) nicht erkannt.`
+    text += '\n\n„Hinzufügen“ ergänzt nur Neues – bereits Vorhandenes wird übersprungen.'
+    text += '\n„Ersetzen“ ersetzt die Bereiche, die in der Datei enthalten sind, komplett.'
+    return text
+  }
+
+  /** Reihenfolge: Kategorien → Daueraufträge → Buchungen, danach fällige Termine eintragen */
+  async function uebernehmenAusfuehren(e: GesamtErgebnis, ersetzen: boolean) {
+    setLadeText('Daten werden übernommen …')
+    await zeichnenLassen()
+    try {
+      const b = aktuell.current
+      const u = uebernehmen(b, e, ersetzen)
+      await bestandErsetzen({ ...b, buchungen: u.buchungen, auftraege: u.auftraege, kategorien: u.kategorien })
+      const eingetragen = await planerAusfuehren()
+      if (eingetragen > 0) await neuLaden()
+      // Die Zeile zu fälligen Terminen steht vor dem Fehlertext (wie in der App)
+      const zeilen = [u.meldung.slice(0, u.meldung.length - fehlerText(e.fehlerhafteZeilen).length)]
+      if (eingetragen > 0) zeilen.push(`${eingetragen} fällige Buchung(en) aus Daueraufträgen eingetragen.`)
+      setMeldung(zeilen.join('\n') + fehlerText(e.fehlerhafteZeilen))
+    } catch (err) {
+      setMeldung(`Import fehlgeschlagen: ${fehlerMeldung(err)}`)
+    } finally {
+      setLadeText(null)
+    }
+  }
+
+  // MARK: Alte App
+
+  async function altdateiGewaehlt(datei: File) {
+    setMeldung(null)
+    setLadeText('Daten werden übernommen …')
+    await zeichnenLassen()
+    try {
+      const n = await altdateiUebernehmen(await datei.text())
+      await planerAusfuehren()
+      await neuLaden()
+      aenderungen.dispatchEvent(new Event('geaendert'))   // Synchronisierung soll davon erfahren
+      setMeldung(`Aus der alten App übernommen: ${n.buchungen} Buchung(en), ${n.auftraege} Dauerauftrag/-aufträge, ${n.kategorien} Kategorie(n). Was schon da war, wurde erkannt und nicht verdoppelt.`)
+    } catch (e) {
+      setMeldung(`Übernahme fehlgeschlagen: ${fehlerMeldung(e)}`)
+    } finally {
+      setLadeText(null)
+    }
+  }
+
+  // MARK: Notfall-Sicherung
+
+  async function wiederherstellen() {
+    setMeldung(null)
+    setLadeText('Wird wiederhergestellt …')
+    await zeichnenLassen()
+    try {
+      const e = await notfallWiederherstellen(bestandErsetzen)
+      if (e.anzahl > 0 && (await planerAusfuehren()) > 0) await neuLaden()
+      setMeldung(e.meldung)
+    } catch (e) {
+      setMeldung(`Wiederherstellen fehlgeschlagen: ${fehlerMeldung(e)}`)
+    } finally {
+      setLadeText(null)
+    }
+  }
+
+  const keineBuchungen = buchungen.length === 0
+
   return (
-    <>
+    <div className="daten">
       <Kopf titel="Daten" />
-      <Sektion>
-        <Leer symbol={<Table2 size={44} strokeWidth={1.6} />} titel="Daten & Synchronisierung" text="Hier kommen CSV-Export und -Import, die Notfall-Sicherung und der automatische Abgleich zwischen iPhone und Mac hin." />
+
+      <Sektion titel="Bestand">
+        <Feld titel="Kategorien"><span className="zahl">{bestand.kategorien.length}</span></Feld>
+        <Feld titel="Daueraufträge"><span className="zahl">{bestand.auftraege.length}</span></Feld>
+        <Feld titel="Buchungen"><span className="zahl">{buchungen.length}</span></Feld>
+        {zeitraum && <Feld titel="Zeitraum"><span className="zahl">{zeitraum}</span></Feld>}
       </Sektion>
-    </>
+
+      {/* Synchronisierung über eine Speicherdatei */}
+      <Sektion fuss="Hält die Daten auf iPhone und Mac gleich – verschlüsselt über ein privates GitHub-Repository.">
+        <Zeile onClick={() => oeffnen('sync')}>
+          <span className="daten-aktion wachsen"><RefreshCw size={20} /> Synchronisierung</span>
+          <span className="daten-wert">
+            {sync.beschaeftigt && <span className="ladekreis daten-kreis" aria-label="Synchronisiert …" />}
+            {sync.ziel ?? 'Aus'}
+          </span>
+          <ChevronRight size={18} className="daten-pfeil" />
+        </Zeile>
+      </Sektion>
+
+      {/* CSV für Excel / LibreOffice */}
+      <Sektion
+        titel="Tabelle (CSV)"
+        fuss="Der Export enthält alle Buchungen als Tabelle. Über „Teilen“ geht die Datei z. B. per AirDrop ans iPhone oder an den Mac – dort hier unter „Importieren“ einlesen. Der Import liest Buchungen – und aus älteren Exporten auch Kategorien und Daueraufträge. Die Tabelle wird an ihrer Kopfzeile erkannt."
+      >
+        <Zeile onClick={keineBuchungen ? undefined : () => void exportieren()}>
+          <span className={`daten-aktion ${keineBuchungen ? 'daten-aus' : ''}`}><SquareArrowUp size={20} /> Buchungen exportieren</span>
+        </Zeile>
+        {teilbar && (
+          <Zeile onClick={keineBuchungen ? undefined : () => void exportieren(true)}>
+            <span className={`daten-aktion ${keineBuchungen ? 'daten-aus' : ''}`}><Send size={20} /> Teilen (AirDrop …)</span>
+          </Zeile>
+        )}
+        <Zeile onClick={() => importFeld.current?.click()}>
+          <span className="daten-aktion"><SquareArrowDown size={20} /> Importieren</span>
+        </Zeile>
+      </Sektion>
+      <input
+        ref={importFeld}
+        type="file"
+        accept=".csv,.tsv,.txt,text/csv"
+        hidden
+        onChange={(ev) => {
+          const f = ev.target.files?.[0]
+          ev.target.value = ''   // dieselbe Datei soll erneut wählbar sein
+          if (f) void dateiGewaehlt(f)
+        }}
+      />
+
+      <Sektion fuss={'Die Dateien lassen sich mit Excel oder LibreOffice Calc öffnen. Zum Zurückspielen wieder als CSV speichern:\nExcel: Datei › Speichern unter › „CSV UTF-8“.\nLibreOffice: Datei › Speichern unter › „Text CSV“, Feldtrenner Semikolon.'}>
+        <Zeile onClick={() => oeffnen('beispiel')}>
+          <span className="daten-aktion wachsen"><CircleQuestionMark size={20} /> Beispiel & Anleitung ansehen</span>
+          <ChevronRight size={18} className="daten-pfeil" />
+        </Zeile>
+      </Sektion>
+
+      {/* Speicherdatei der bisherigen App */}
+      <Sektion
+        titel="Bisherige App"
+        fuss="Auf dem Mac in der alten App einmal „Jetzt synchronisieren“, dann hier die Datei „Finanzen-Sync.json“ aus iCloud Drive wählen."
+      >
+        <Zeile onClick={() => altFeld.current?.click()}>
+          <span className="daten-aktion"><FileInput size={20} /> Aus alter App übernehmen …</span>
+        </Zeile>
+      </Sektion>
+      <input
+        ref={altFeld}
+        type="file"
+        accept=".json,application/json"
+        hidden
+        onChange={(ev) => {
+          const f = ev.target.files?.[0]
+          ev.target.value = ''
+          if (f) void altdateiGewaehlt(f)
+        }}
+      />
+
+      <NotfallSektion deaktiviert={sync.beschaeftigt} wiederherstellen={() => void wiederherstellen()} />
+
+      {meldung && (
+        <div className="einblenden">
+          <Sektion titel="Letzte Aktion">
+            <div className="zeile klein zweit meldung">{meldung}</div>
+          </Sektion>
+        </div>
+      )}
+
+      {vorschau && (
+        <Dialog
+          titel="Import"
+          text={vorschauText(vorschau)}
+          knoepfe={[
+            { text: 'Hinzufügen', ausfuehren: () => void uebernehmenAusfuehren(vorschau, false) },
+            { text: 'Ersetzen', destruktiv: true, ausfuehren: () => void uebernehmenAusfuehren(vorschau, true) },
+          ]}
+          schliessen={() => setVorschau(null)}
+        />
+      )}
+
+      <LadeAnzeige text={ladeText} />
+    </div>
   )
 }

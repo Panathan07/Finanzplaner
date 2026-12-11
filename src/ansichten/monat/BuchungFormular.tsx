@@ -1,0 +1,430 @@
+/** Formular zum Anlegen (buchung = null) oder Bearbeiten einer Buchung – Port von BuchungFormView.swift */
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { CalendarClock, CircleCheck, Copy, Minus, Pencil, Plus, Sparkles, Trash } from 'lucide-react'
+import { useDaten, useWert } from '../../daten/DatenKontext'
+import {
+  anzeigeTitel, buchungsTypen, neueKennung, type Buchung, type BuchungsTyp, type Dauerauftrag, type Einheit,
+  type EndeArt, type Vorlage, type Zeitpunkt,
+} from '../../daten/modelle'
+import { betragBereinigen, betragFuerFeld } from '../../logik/betrag'
+import { ausIsoTag, isoTag, plusJahre, tagesAnfang } from '../../logik/datum'
+import { centAusText, euro } from '../../logik/geld'
+import { kategorieAnlegen, listeFuer } from '../../logik/kategorien'
+import {
+  beschreibung, einheitText, endeArtTitel, faelligeBuchungen, rhythmusVorlagen, type RhythmusVorlage, type Terminplan,
+} from '../../logik/planer'
+import {
+  ABGELEHNT_SCHLUESSEL, abgelehntAlsListe, ablehnen, verlaufAus, vorschlagen, type Grund,
+} from '../../logik/vorschlag'
+import { Dialog } from '../../komponenten/Dialog'
+import { Feld, Segmente, ZeilenKnopf } from '../../komponenten/Felder'
+import { Symbol } from '../../komponenten/KategorieSymbol'
+import { LadeAnzeige, zeichnenLassen } from '../../komponenten/LadeAnzeige'
+import { Sektion, Zeile } from '../../komponenten/Liste'
+import { Sheet } from '../../komponenten/Sheet'
+import { KategorieAuswahl, standardKategorie } from './KategorieAuswahl'
+import { VorlagenLeiste } from './Vorlagen'
+import { alsVorlage, tagSetzen, vorlagenSortiert } from './hilfen'
+import './monat.css'
+
+export interface BuchungFormularProps {
+  offen: boolean
+  buchung: Buchung | null
+  /** Datum für neue Buchungen */
+  standardDatum?: Zeitpunkt
+  /** füllt das Formular für eine neue Buchung vorab aus */
+  vorlage?: Vorlage | null
+  schliessen: () => void
+}
+
+export function BuchungFormular(props: BuchungFormularProps) {
+  if (!props.offen) return null
+  return <Inhalt {...props} />
+}
+
+interface NeuVorschlag { name: string; symbol: string }
+
+const ENDE_ARTEN: EndeArt[] = ['nie', 'datum', 'anzahl']
+const EINHEITEN: Einheit[] = ['tage', 'wochen', 'monate', 'jahre']
+
+function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliessen }: BuchungFormularProps) {
+  const { bestand, buchungenSichern, buchungenLoeschen, auftraegeSichern, vorlagenSichern, kategorienSetzen } = useDaten()
+  const [abgelehntListe, setAbgelehntListe] = useWert<string[]>(ABGELEHNT_SCHLUESSEL, [])
+  const vorlagen = useMemo(() => vorlagenSortiert(bestand.vorlagen), [bestand.vorlagen])
+
+  const startTyp = buchung?.typ ?? vorlage?.typ ?? 'Ausgabe'
+  const [typ, setTyp] = useState<BuchungsTyp>(startTyp)
+  const [betragText, setBetragText] = useState(
+    buchung ? betragFuerFeld(buchung.betrag) : vorlage?.betrag != null ? betragFuerFeld(vorlage.betrag) : '',
+  )
+  const [titel, setTitel] = useState(buchung?.titel ?? vorlage?.titel ?? '')
+  const [kategorie, setKategorie] = useState(buchung?.kategorie ?? vorlage?.kategorie ?? standardKategorie(bestand.kategorien, startTyp))
+  const [datum, setDatum] = useState<Zeitpunkt>(buchung?.datum ?? standardDatum)
+  const [notiz, setNotiz] = useState(buchung?.notiz ?? vorlage?.notiz ?? '')
+  const [wiederkehrend, setWiederkehrend] = useState(buchung?.wiederkehrend ?? vorlage?.wiederkehrend ?? false)
+  const [gewaehlteVorlage, setGewaehlteVorlage] = useState<string | null>(vorlage?.kennung ?? null)
+
+  // Wiederholung → legt beim Sichern einen Dauerauftrag an
+  const [wiederholung, setWiederholung] = useState<RhythmusVorlage>('nie')
+  const [intervall, setIntervall] = useState(1)
+  const [einheit, setEinheit] = useState<Einheit>('monate')
+  const [endeArt, setEndeArt] = useState<EndeArt>('nie')
+  const [ende, setEnde] = useState<Zeitpunkt>(() => plusJahre(tagesAnfang(buchung?.datum ?? standardDatum), 1))
+  const [anzahl, setAnzahl] = useState(12)
+
+  const [ladeText, setLadeText] = useState<string | null>(null)
+  const [vorlageGespeichert, setVorlageGespeichert] = useState(false)
+  const [loeschenFragen, setLoeschenFragen] = useState(false)
+  const [fokus, setFokus] = useState<'betrag' | 'bezeichnung' | null>(null)
+  const betragFeld = useRef<HTMLInputElement>(null)
+  const titelFeld = useRef<HTMLInputElement>(null)
+
+  // Kategorie-Vorschlag anhand der Bezeichnung
+  const verlauf = useMemo(() => (buchung ? new Map() : verlaufAus(bestand.buchungen)), [])   // nur einmal beim Öffnen einlesen
+  /** Kategorie selbst gewählt (oder aus Buchung/Vorlage) → nicht mehr automatisch ändern */
+  const [kategorieManuell, setKategorieManuell] = useState(buchung !== null || vorlage !== null)
+  /** Zuletzt automatisch gesetzte Kategorie – daran wird eine eigene Auswahl erkannt */
+  const [automatischGesetzt, setAutomatischGesetzt] = useState<string | null>(null)
+  const [vorschlagGrund, setVorschlagGrund] = useState<Grund | null>(null)
+  const [neuVorschlag, setNeuVorschlag] = useState<NeuVorschlag | null>(null)
+
+  const betrag = centAusText(betragText)
+  /** Etwas eingegeben, das aber keinen gültigen Betrag ergibt – erst nach Verlassen des Feldes zeigen */
+  const betragUngueltig = fokus !== 'betrag' && betragText !== '' && betrag === null
+  const gehoertZuDauerauftrag = (buchung?.dauerauftragID ?? null) !== null
+
+  const plan: Terminplan = { start: tagesAnfang(datum), intervall, einheit, endeArt, ende, anzahl }
+
+  useEffect(() => { if (!buchung) betragFeld.current?.focus() }, [buchung])
+
+  // MARK: Kategorie-Vorschlag
+
+  const automatischSetzen = (name: string) => {
+    setAutomatischGesetzt(name)
+    setKategorie(name)
+  }
+
+  const vorschlagAktualisieren = (fuerTyp: BuchungsTyp = typ, fuerTitel: string = titel) => {
+    if (kategorieManuell) return
+    const standard = standardKategorie(bestand.kategorien, fuerTyp)
+    const ergebnis = vorschlagen(fuerTitel, fuerTyp, verlauf, bestand.kategorien, new Set(abgelehntListe))
+    if (ergebnis?.art === 'vorhanden') {
+      automatischSetzen(ergebnis.name)
+      setVorschlagGrund(ergebnis.grund)
+      setNeuVorschlag(null)
+    } else {
+      // Bisherige automatische Wahl passt nicht mehr → zurück zur Standard-Kategorie
+      if (automatischGesetzt !== null) automatischSetzen(standard)
+      setVorschlagGrund(null)
+      setNeuVorschlag(ergebnis?.art === 'neu' ? { name: ergebnis.name, symbol: ergebnis.symbol } : null)
+    }
+  }
+
+  // Erst nach einer kurzen Tipp-Pause vorschlagen – sonst blitzen Vorschläge für halbe Wörter auf
+  const aktuell = useRef(vorschlagAktualisieren)
+  aktuell.current = vorschlagAktualisieren
+  useEffect(() => {
+    const t = window.setTimeout(() => aktuell.current(), 400)
+    return () => clearTimeout(t)
+  }, [titel])
+
+  const typSetzen = (neu: BuchungsTyp) => {
+    setTyp(neu)
+    let k = kategorie
+    if (!listeFuer(bestand.kategorien, neu).some((x) => x.name === kategorie)) {
+      k = standardKategorie(bestand.kategorien, neu)
+      if (!kategorieManuell) setAutomatischGesetzt(k)
+      setKategorie(k)
+    }
+    vorschlagAktualisieren(neu)
+  }
+
+  const kategorieWaehlen = (neu: string) => {
+    setKategorie(neu)
+    // Selbst eine andere Kategorie gewählt → ab jetzt nichts mehr automatisch ändern
+    if (!kategorieManuell && neu !== automatischGesetzt) {
+      setKategorieManuell(true)
+      setNeuVorschlag(null)
+      setVorschlagGrund(null)
+    }
+  }
+
+  const vorschlagAnnehmen = (v: NeuVorschlag) => {
+    void kategorienSetzen(kategorieAnlegen(bestand.kategorien, v.name, v.symbol, typ))
+    automatischSetzen(v.name)
+    setVorschlagGrund('bezeichnung')
+    setNeuVorschlag(null)
+  }
+
+  const vorschlagAblehnen = (v: NeuVorschlag) => {
+    setAbgelehntListe(abgelehntAlsListe(ablehnen(new Set(abgelehntListe), v.name)))   // künftig nicht mehr vorschlagen
+    setNeuVorschlag(null)
+  }
+
+  // MARK: Vorlagen
+
+  const anwenden = (v: Vorlage) => {
+    // Kategorie kommt aus der Vorlage – nicht automatisch überschreiben
+    setKategorieManuell(true)
+    setNeuVorschlag(null)
+    setVorschlagGrund(null)
+    setTyp(v.typ)
+    setKategorie(v.kategorie)
+    setTitel(v.titel)
+    setNotiz(v.notiz)
+    setWiederkehrend(v.wiederkehrend)
+    setBetragText(v.betrag !== null ? betragFuerFeld(v.betrag) : '')
+    setGewaehlteVorlage(v.kennung)
+    void vorlagenSichern([{ ...v, nutzungen: v.nutzungen + 1 }])
+    if (v.betrag === null) betragFeld.current?.focus()   // ohne Betrag gleich ins Betragsfeld
+  }
+
+  const alsVorlageSpeichern = () => {
+    void vorlagenSichern([alsVorlage(bestand.vorlagen, { titel, betrag, typ, kategorie, notiz, wiederkehrend })])
+    setVorlageGespeichert(true)
+  }
+
+  // MARK: Sichern / Löschen
+
+  const speichernAusfuehren = async () => {
+    if (betrag === null) return
+    const sauberTitel = titel.trim()
+    let gespeichert: Buchung = buchung
+      ? { ...buchung, typ, betrag, titel: sauberTitel, kategorie, datum, notiz, wiederkehrend }
+      : { kennung: neueKennung(), titel: sauberTitel, betrag, datum, typ, kategorie, notiz, wiederkehrend, dauerauftragID: null }
+    const weitere: Buchung[] = []
+
+    // Wiederholung gewählt → Dauerauftrag anlegen; diese Buchung ist der erste Termin
+    if (wiederholung !== 'nie' && !gehoertZuDauerauftrag) {
+      const start = tagesAnfang(datum)
+      const auftrag: Dauerauftrag = {
+        kennung: neueKennung(), titel: sauberTitel, betrag, typ, kategorie, notiz,
+        start, intervall, einheit, endeArt, ende, anzahl, pausiert: false, gebuchtBis: start, erstelltAm: Date.now(),
+      }
+      gespeichert = { ...gespeichert, dauerauftragID: auftrag.kennung, wiederkehrend: false }
+      // Liegt das Datum zurück, werden Termine bis heute ergänzt
+      const faellig = faelligeBuchungen([auftrag])
+      weitere.push(...faellig.buchungen)
+      await auftraegeSichern([faellig.auftraege[0] ?? auftrag])
+    }
+    await buchungenSichern([gespeichert, ...weitere])
+  }
+
+  const speichern = async () => {
+    if (betrag === null || ladeText) return
+    if (wiederholung === 'nie' || gehoertZuDauerauftrag) {
+      void speichernAusfuehren()
+      schliessen()
+      return
+    }
+    // Mit Wiederholung werden evtl. viele Termine nachgetragen → Ladekreis zeigen
+    setLadeText('Wird gespeichert …')
+    await zeichnenLassen()
+    await speichernAusfuehren()
+    setLadeText(null)
+    schliessen()
+  }
+
+  const loeschenText = (() => {
+    const name = buchung ? anzeigeTitel(buchung) : kategorie
+    const summe = buchung ? euro(buchung.betrag) : `${betragText} €`
+    let text = `„${name}“ über ${summe} wird endgültig gelöscht.`
+    if (gehoertZuDauerauftrag) text += ' Der Dauerauftrag selbst bleibt bestehen.'
+    return text
+  })()
+
+  const rhythmusWaehlen = (id: RhythmusVorlage) => {
+    setWiederholung(id)
+    const w = rhythmusVorlagen.find((v) => v.id === id)?.werte
+    if (w) { setIntervall(w[0]); setEinheit(w[1]) }
+  }
+
+  return (
+    <Sheet
+      titel={buchung ? 'Bearbeiten' : 'Neue Buchung'}
+      offen
+      schliessen={schliessen}
+      aktion={{ text: 'Sichern', ausfuehren: () => void speichern(), deaktiviert: betrag === null }}
+    >
+      {/* Vorlagen nur beim Anlegen einer neuen Buchung anzeigen */}
+      {!buchung && vorlagen.length > 0 && (
+        <Sektion titel="Vorlage verwenden">
+          <VorlagenLeiste vorlagen={vorlagen} gewaehlt={gewaehlteVorlage} auswahl={anwenden} />
+        </Sektion>
+      )}
+
+      <Sektion fuss={betragUngueltig ? <span className="rot einblenden-kurz">Bitte einen Betrag größer als 0 eingeben.</span> : undefined}>
+        <Zeile><Segmente werte={buchungsTypen} wert={typ} setzen={typSetzen} /></Zeile>
+
+        {/* Betrag und € direkt nebeneinander, mittig – auch Tippen neben die Zahl öffnet die Eingabe */}
+        <div className="zeile betrag-zeile" onClick={() => betragFeld.current?.focus()}>
+          <span className="betrag-mass">
+            <span className="betrag-spiegel" aria-hidden>{betragText || '0,00'}</span>
+            <input
+              ref={betragFeld}
+              className="betrag-eingabe zahl"
+              inputMode="decimal"
+              enterKeyHint="next"
+              placeholder="0,00"
+              aria-label="Betrag"
+              value={betragText}
+              onChange={(e) => setBetragText(betragBereinigen(e.target.value))}
+              onFocus={() => setFokus('betrag')}
+              onBlur={() => setFokus((f) => (f === 'betrag' ? null : f))}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); titelFeld.current?.focus() } }}
+            />
+          </span>
+          <span className="betrag-euro zweit">€</span>
+        </div>
+
+        {/* Bezeichnung direkt unter dem Betrag – groß, damit sie ins Auge fällt */}
+        <Zeile>
+          <Pencil size={20} className="zweit bezeichnung-stift" />
+          <input
+            ref={titelFeld}
+            className="eingabe bezeichnung-eingabe"
+            placeholder="Wofür? z. B. Supermarkt"
+            aria-label="Bezeichnung"
+            enterKeyHint="done"
+            value={titel}
+            onChange={(e) => setTitel(e.target.value)}
+            onFocus={() => setFokus('bezeichnung')}
+            onBlur={() => setFokus((f) => (f === 'bezeichnung' ? null : f))}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.metaKey && !e.ctrlKey) e.currentTarget.blur() }}
+          />
+        </Zeile>
+      </Sektion>
+
+      <Sektion
+        fuss={vorschlagGrund && kategorie === automatischGesetzt ? (
+          <span className="mit-symbol einblenden-kurz">
+            <Sparkles size={13} />
+            {vorschlagGrund === 'verlauf' ? 'Kategorie wie bei früheren Buchungen gewählt' : 'Kategorie passend zur Bezeichnung gewählt'}
+          </span>
+        ) : undefined}
+      >
+        <KategorieAuswahl typ={typ} kategorie={kategorie} setzen={kategorieWaehlen} />
+        {neuVorschlag && (
+          <div className="zeile neu-vorschlag">
+            <span className="neu-vorschlag-symbol"><Symbol name={neuVorschlag.symbol} groesse={22} /></span>
+            <div className="wachsen">
+              <div className="fett klein-titel">{`Neue Kategorie „${neuVorschlag.name}“?`}</div>
+              <div className="klein zweit">Passt zur Bezeichnung, gibt es aber noch nicht.</div>
+            </div>
+            <button type="button" className="knopf-klein" onClick={() => vorschlagAblehnen(neuVorschlag)}>Nein</button>
+            <button type="button" className="knopf-klein knopf-voll" onClick={() => vorschlagAnnehmen(neuVorschlag)}>Anlegen</button>
+          </div>
+        )}
+        <Feld titel="Datum">
+          <input
+            type="date"
+            value={isoTag(datum)}
+            onChange={(e) => { const t = ausIsoTag(e.target.value); if (t !== null) setDatum(tagSetzen(datum, t)) }}
+          />
+        </Feld>
+      </Sektion>
+
+      {/* Wiederholen → Dauerauftrag */}
+      {gehoertZuDauerauftrag ? (
+        <Sektion fuss="Änderungen hier gelten nur für diese eine Buchung. Den Dauerauftrag selbst bearbeitest du im Tab „Planung“.">
+          <Zeile><CalendarClock size={20} className="akzent" /> Gehört zu einem Dauerauftrag</Zeile>
+        </Sektion>
+      ) : (
+        <Sektion
+          fuss={wiederholung !== 'nie'
+            ? `Es wird ein Dauerauftrag angelegt: ${beschreibung(plan)} Weitere Termine werden automatisch eingetragen – verwalten kannst du ihn im Tab „Planung“.`
+            : undefined}
+        >
+          <Feld titel="Wiederholen">
+            <select value={wiederholung} onChange={(e) => rhythmusWaehlen(e.target.value as RhythmusVorlage)}>
+              {rhythmusVorlagen.map((v) => <option key={v.id} value={v.id}>{v.titel}</option>)}
+            </select>
+          </Feld>
+          {wiederholung === 'eigener' && (
+            <>
+              <Zeile>
+                <span className="wachsen">{`Alle ${intervall} ${einheitText[einheit][intervall === 1 ? 0 : 1]}`}</span>
+                <Stepper wert={intervall} setzen={setIntervall} min={1} max={365} />
+              </Zeile>
+              <Zeile>
+                <Segmente werte={EINHEITEN} wert={einheit} setzen={setEinheit} titel={(e) => einheitText[e][1]} />
+              </Zeile>
+            </>
+          )}
+          {wiederholung !== 'nie' && (
+            <>
+              <Feld titel="Endet">
+                <select value={endeArt} onChange={(e) => setEndeArt(e.target.value as EndeArt)}>
+                  {ENDE_ARTEN.map((e) => <option key={e} value={e}>{endeArtTitel[e]}</option>)}
+                </select>
+              </Feld>
+              {endeArt === 'datum' && (
+                <Feld titel="Enddatum">
+                  <input
+                    type="date"
+                    min={isoTag(datum)}
+                    value={isoTag(ende)}
+                    onChange={(e) => { const t = ausIsoTag(e.target.value); if (t !== null) setEnde(Math.max(t, tagesAnfang(datum))) }}
+                  />
+                </Feld>
+              )}
+              {endeArt === 'anzahl' && (
+                <Zeile>
+                  <span className="wachsen">{`Nach ${anzahl} Termin${anzahl === 1 ? '' : 'en'}`}</span>
+                  <Stepper wert={anzahl} setzen={setAnzahl} min={1} max={999} />
+                </Zeile>
+              )}
+            </>
+          )}
+        </Sektion>
+      )}
+
+      <Sektion>
+        <Zeile>
+          <textarea className="eingabe" placeholder="Notiz (optional)" rows={2} value={notiz} onChange={(e) => setNotiz(e.target.value)} />
+        </Zeile>
+      </Sektion>
+
+      <Sektion fuss="Merkt sich Typ, Betrag, Kategorie, Bezeichnung und Notiz – aber nicht das Datum.">
+        <ZeilenKnopf onClick={alsVorlageSpeichern} deaktiviert={vorlageGespeichert}>
+          {vorlageGespeichert
+            ? <><CircleCheck size={18} /> Als Vorlage gespeichert</>
+            : <><Copy size={18} /> Als Vorlage speichern</>}
+        </ZeilenKnopf>
+      </Sektion>
+
+      {buchung && (
+        // Deutlich abgesetzt: rote Fläche über die volle Breite, Rückfrage vor dem Löschen
+        <Sektion>
+          <ZeilenKnopf art="rot-voll" onClick={() => setLoeschenFragen(true)}>
+            <Trash size={18} /> Buchung löschen
+          </ZeilenKnopf>
+        </Sektion>
+      )}
+
+      {loeschenFragen && buchung && (
+        <Dialog
+          titel="Buchung löschen?"
+          text={loeschenText}
+          schliessen={() => setLoeschenFragen(false)}
+          knoepfe={[{
+            text: 'Löschen',
+            destruktiv: true,
+            ausfuehren: () => { void buchungenLoeschen([buchung.kennung]); schliessen() },
+          }]}
+        />
+      )}
+      <LadeAnzeige text={ladeText} />
+    </Sheet>
+  )
+}
+
+/** − / + wie `Stepper` */
+function Stepper({ wert, setzen, min, max }: { wert: number; setzen: (n: number) => void; min: number; max: number }) {
+  return (
+    <span className="stepper">
+      <button type="button" aria-label="Weniger" disabled={wert <= min} onClick={() => setzen(Math.max(min, wert - 1))}><Minus size={16} /></button>
+      <button type="button" aria-label="Mehr" disabled={wert >= max} onClick={() => setzen(Math.min(max, wert + 1))}><Plus size={16} /></button>
+    </span>
+  )
+}
