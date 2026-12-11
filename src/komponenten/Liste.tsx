@@ -1,5 +1,7 @@
 import type { ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronLeft } from 'lucide-react'
+import { useTab } from './TabSeiten'
 
 /** Gruppierte Liste im iOS-Stil (wie `Liste`/`Section` in der Swift-App). */
 export function Sektion({ titel, fuss, children }: { titel?: string; fuss?: ReactNode; children: ReactNode }) {
@@ -23,18 +25,74 @@ export function Zeile({ children, onClick }: { children: ReactNode; onClick?: ()
   return <div className="zeile">{children}</div>
 }
 
-/** Seitenkopf mit großem Titel; mit `zurueck` als Unterseite (‹ Zurück) */
+/**
+ * Seitenkopf wie die Navigationsleiste auf dem iPhone:
+ * - oben eine Leiste mit ‹ Zurück links und Knöpfen rechts – sie bleibt beim Scrollen oben kleben
+ * - darunter der große Titel; ist er weggescrollt, erscheint er klein in der Mitte der Leiste
+ */
 export function Kopf({ titel, rechts, zurueck }: { titel: string; rechts?: ReactNode; zurueck?: { text?: string; ausfuehren: () => void } }) {
+  const { scroller } = useTab()
+  const [eingeklappt, setEingeklappt] = useState(false)
+  const leiste = useRef<HTMLDivElement>(null)
+  const links = useRef<HTMLDivElement>(null)
+  const rechtsRef = useRef<HTMLDivElement>(null)
+  const titelRef = useRef<HTMLDivElement>(null)
+  /** Platz des kleinen Titels: möglichst mittig, sonst etwas verschoben in die freie Lücke (wie iOS) */
+  const [platz, setPlatz] = useState({ breite: 0, versatz: 0 })
+
+  useLayoutEffect(() => {
+    const messen = () => {
+      const innen = (leiste.current?.clientWidth ?? 0) - 32
+      const l = links.current?.offsetWidth ?? 0
+      const r = rechtsRef.current?.offsetWidth ?? 0
+      const abstand = 10
+      const natuerlich = titelRef.current?.scrollWidth ?? 0
+      const breite = Math.max(0, Math.min(natuerlich, innen - l - r - 2 * abstand))
+      const mitte = (innen - breite) / 2
+      const links0 = Math.min(Math.max(mitte, l + abstand), innen - r - abstand - breite)
+      setPlatz({ breite, versatz: links0 - mitte })
+    }
+    messen()
+    const beobachter = new ResizeObserver(messen)
+    for (const el of [leiste.current, links.current, rechtsRef.current]) if (el) beobachter.observe(el)
+    return () => beobachter.disconnect()
+  }, [titel])
+
+  useEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    const pruefen = () => setEingeklappt(el.scrollTop > 40)
+    pruefen()
+    el.addEventListener('scroll', pruefen, { passive: true })
+    return () => el.removeEventListener('scroll', pruefen)
+  }, [scroller])
+
   return (
     <>
-      {zurueck && (
-        <button className="kopf-zurueck" onClick={zurueck.ausfuehren}>
-          <ChevronLeft size={24} strokeWidth={2.4} /> {zurueck.text ?? 'Zurück'}
-        </button>
-      )}
+      <div className={`navleiste${eingeklappt ? ' navleiste-fest' : ''}`} ref={leiste}>
+        <div className="navleiste-links" ref={links}>
+          {zurueck && (
+            <button className="kopf-zurueck" onClick={zurueck.ausfuehren}>
+              <ChevronLeft size={26} strokeWidth={2.4} /> {zurueck.text ?? 'Zurück'}
+            </button>
+          )}
+        </div>
+        <div
+          className="navleiste-titel"
+          ref={titelRef}
+          aria-hidden
+          style={{
+            maxWidth: platz.breite,
+            transform: `translateX(calc(-50% + ${platz.versatz}px))`,
+            visibility: platz.breite < 40 ? 'hidden' : undefined,
+          }}
+        >
+          {titel}
+        </div>
+        <div className="navleiste-rechts" ref={rechtsRef}>{rechts}</div>
+      </div>
       <header className="kopf">
         <h1>{titel}</h1>
-        {rechts && <div className="kopf-rechts">{rechts}</div>}
       </header>
     </>
   )

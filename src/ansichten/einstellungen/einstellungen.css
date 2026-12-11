@@ -1,10 +1,6 @@
 /* Einstellungen: Kategorien-Liste, Bearbeiten-Modus, Kategorie-Formular */
 
-/* Leiste über dem großen Titel (wie die Toolbar auf dem iPhone) */
-.einst-leiste {
-  display: flex; justify-content: flex-end; min-height: 32px; padding: 6px 4px 0; font-size: 17px;
-}
-.einst-leiste button { white-space: nowrap; transition: font-weight 0.25s; }
+.einst-bearbeiten { white-space: nowrap; transition: font-weight 0.25s; }
 
 /* ---------- Kategorie-Zeilen ---------- */
 

@@ -94,7 +94,7 @@ body.blatt-offen .seiten, body.blatt-offen .seite { overflow: hidden; }
 .inhalt {
   max-width: 640px;
   margin: 0 auto;
-  padding: calc(var(--oben) + 8px) 16px calc(var(--unten) + 96px);
+  padding: 0 16px calc(var(--unten) + 96px);
   animation: einblenden 0.25s ease-out;
 }
 
@@ -105,17 +105,52 @@ body.blatt-offen .seiten, body.blatt-offen .seite { overflow: hidden; }
   to { opacity: 1; }
 }
 
-/* ---------- Kopf ---------- */
+/* ---------- Kopf: Navigationsleiste (klebt oben) + großer Titel ---------- */
 
-.kopf {
+.navleiste {
+  position: sticky;
+  top: 0;
+  z-index: 4;
   display: flex;
-  align-items: flex-end;
   justify-content: space-between;
-  padding: 12px 4px 8px;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  margin: 0 -16px;
+  padding: var(--oben) 16px 0;
+  box-sizing: content-box;
 }
+/* Hintergrund über die ganze Fensterbreite – erst sichtbar, wenn der große Titel weggescrollt ist */
+.navleiste::before {
+  content: '';
+  position: absolute;
+  top: 0; bottom: 0; left: 50%;
+  width: 100vw;
+  transform: translateX(-50%);
+  z-index: -1;
+  border-bottom: 0.5px solid transparent;
+  transition: background-color 0.2s, border-color 0.2s;
+}
+.navleiste-fest::before {
+  background: var(--leiste);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  backdrop-filter: saturate(180%) blur(20px);
+  border-bottom-color: var(--trenner);
+}
+.navleiste-links { display: flex; justify-content: flex-start; flex: none; }
+.navleiste-rechts { display: flex; justify-content: flex-end; align-items: center; gap: 18px; flex: none; margin-left: auto; color: var(--akzent); font-size: 17px; }
+.navleiste-titel {
+  /* genau mittig über der ganzen Leiste; Breite misst der Kopf (Platz zwischen den Seiten) */
+  position: absolute; left: 50%; bottom: 0; transform: translateX(-50%);
+  height: 44px; line-height: 44px;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 17px; font-weight: 600; text-align: center; pointer-events: none;
+  opacity: 0; transition: opacity 0.2s;
+}
+.navleiste-fest .navleiste-titel { opacity: 1; }
 
-.kopf h1 { margin: 0; font-size: 34px; font-weight: 700; letter-spacing: 0.01em; }
-.kopf-rechts { display: flex; gap: 16px; color: var(--akzent); }
+.kopf { padding: 2px 4px 8px; }
+.kopf h1 { margin: 0; font-size: 34px; font-weight: 700; letter-spacing: 0.01em; line-height: 1.15; overflow-wrap: anywhere; }
 
 /* ---------- Listen ---------- */
 
@@ -299,7 +334,7 @@ body.blatt-offen .seiten, body.blatt-offen .seite { overflow: hidden; }
 .abschneiden { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .kopf-zurueck {
-  display: flex; align-items: center; gap: 2px; padding: 8px 0 0; color: var(--akzent); font-size: 17px;
+  display: flex; align-items: center; gap: 0; margin-left: -8px; padding: 6px 0; color: var(--akzent); font-size: 17px; white-space: nowrap;
 }
 
 .kategorie-symbol {

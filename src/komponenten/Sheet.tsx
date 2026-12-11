@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
+import { useScrollSperre } from './scrollSperre'
 
 /** Anzahl offener Blätter – der Hintergrund bleibt gesperrt, solange eines offen ist */
 let offeneBlaetter = 0
@@ -18,6 +19,7 @@ export function Sheet({
   children: ReactNode
 }) {
   const rahmen = useRef<HTMLDivElement>(null)
+  useScrollSperre(rahmen, offen)
 
   // Escape schließt (Mac), ⌘↩ sichert – jeweils nur das oberste Blatt
   useEffect(() => {

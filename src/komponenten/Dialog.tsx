@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
+import { useScrollSperre } from './scrollSperre'
 
 export interface DialogKnopf {
   text: string
@@ -17,6 +18,8 @@ export function Dialog({
   schliessen: () => void
   abbrechenText?: string | null
 }) {
+  const rahmen = useRef<HTMLDivElement>(null)
+  useScrollSperre(rahmen)
   useEffect(() => {
     const taste = (e: KeyboardEvent) => { if (e.key === 'Escape') schliessen() }
     window.addEventListener('keydown', taste)
@@ -24,7 +27,7 @@ export function Dialog({
   }, [schliessen])
 
   return (
-    <div className="dialog-hintergrund" onClick={schliessen}>
+    <div className="dialog-hintergrund" ref={rahmen} onClick={schliessen}>
       <div className="dialog" role="alertdialog" aria-label={titel} onClick={(e) => e.stopPropagation()}>
         <div className="dialog-text">
           <h3>{titel}</h3>

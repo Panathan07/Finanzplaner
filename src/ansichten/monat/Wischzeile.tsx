@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 're
 import { createPortal } from 'react-dom'
 import { Trash } from 'lucide-react'
 import './monat.css'
+import { useScrollSperre } from '../../komponenten/scrollSperre'
 
 export interface MenuePunkt {
   text: string
@@ -178,6 +179,9 @@ export function KontextMenue({ ort, punkte, schliessen, ueberschrift }: {
     })
   }, [ort])
 
+  const hintergrund = useRef<HTMLDivElement>(null)
+  useScrollSperre(hintergrund)
+
   useEffect(() => {
     const taste = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); schliessen() } }
     window.addEventListener('keydown', taste, true)
@@ -187,6 +191,7 @@ export function KontextMenue({ ort, punkte, schliessen, ueberschrift }: {
   return createPortal(
     // Ereignisse nicht an die Zeile weiterreichen (React leitet sie auch durch Portale nach oben)
     <div
+      ref={hintergrund}
       className="menue-hintergrund"
       onPointerDown={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) schliessen() }}
       onClick={(e) => e.stopPropagation()}

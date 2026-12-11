@@ -58,12 +58,14 @@ export function EinstellungenAnsicht() {
 
   return (
     <>
-      <div className="einst-leiste">
-        <button type="button" className={`link${bearbeiten ? ' fett' : ''}`} onClick={() => setBearbeiten(!bearbeiten)}>
-          {bearbeiten ? 'Fertig' : 'Kategorien bearbeiten'}
-        </button>
-      </div>
-      <Kopf titel="Einstellungen" />
+      <Kopf
+        titel="Einstellungen"
+        rechts={
+          <button type="button" className={`link einst-bearbeiten${bearbeiten ? ' fett' : ''}`} onClick={() => setBearbeiten(!bearbeiten)}>
+            {bearbeiten ? 'Fertig' : 'Kategorien bearbeiten'}
+          </button>
+        }
+      />
 
       <Sektion titel="Darstellung" fuss="„System“ übernimmt automatisch die Einstellung deines Geräts.">
         <div className="zeile">
