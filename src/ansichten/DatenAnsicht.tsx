@@ -14,6 +14,7 @@ import { BeispielAnsicht } from './daten/BeispielAnsicht'
 import { NotfallSektion } from './daten/NotfallSektion'
 import { dateienTeilbar, herunterladen, weitergeben } from './daten/teilen'
 import './daten/daten.css'
+import { nachOben, useTab } from '../komponenten/TabSeiten'
 
 type Unterseite = 'sync' | 'beispiel' | null
 
@@ -28,7 +29,8 @@ export function DatenAnsicht() {
   const [seite, setSeite] = useState<Unterseite>(null)
 
   // Beim Wechsel der Seite nach oben (wie ein NavigationLink)
-  useEffect(() => { window.scrollTo(0, 0) }, [seite])
+  const { scroller } = useTab()
+  useEffect(() => { nachOben(scroller) }, [seite, scroller])
 
   if (seite === 'sync') return <SyncAnsicht zurueck={() => setSeite(null)} />
   if (seite === 'beispiel') return <BeispielAnsicht zurueck={() => setSeite(null)} />

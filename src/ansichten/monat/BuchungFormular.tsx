@@ -422,7 +422,7 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
 /** − / + wie `Stepper` */
 function Stepper({ wert, setzen, min, max }: { wert: number; setzen: (n: number) => void; min: number; max: number }) {
   return (
-    <span className="stepper">
+    <span className="monat-stepper">
       <button type="button" aria-label="Weniger" disabled={wert <= min} onClick={() => setzen(Math.max(min, wert - 1))}><Minus size={16} /></button>
       <button type="button" aria-label="Mehr" disabled={wert >= max} onClick={() => setzen(Math.min(max, wert + 1))}><Plus size={16} /></button>
     </span>

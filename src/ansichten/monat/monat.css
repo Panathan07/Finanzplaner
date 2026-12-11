@@ -71,7 +71,7 @@
 .buchung-titel { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .buchung-betrag { flex: none; white-space: nowrap; }
 .blass { opacity: 0.7; }
-.geplant-symbol { border: 1px dashed; }
+.monat-geplant-symbol { border: 1px dashed; }
 button.zeile:disabled { cursor: default; }
 
 /* Auswahlmodus */
@@ -159,10 +159,10 @@ button.zeile:disabled { cursor: default; }
 }
 .knopf-voll { background: var(--akzent); color: #fff; }
 
-.stepper { flex: none; display: inline-flex; border-radius: 8px; background: var(--flaeche-2); overflow: hidden; }
-.stepper button { padding: 6px 14px; display: inline-flex; color: var(--text); }
-.stepper button + button { border-left: 0.5px solid var(--trenner); }
-.stepper button:disabled { opacity: 0.35; cursor: default; }
+.monat-stepper { flex: none; display: inline-flex; border-radius: 8px; background: var(--flaeche-2); overflow: hidden; }
+.monat-stepper button { padding: 6px 14px; display: inline-flex; color: var(--text); }
+.monat-stepper button + button { border-left: 0.5px solid var(--trenner); }
+.monat-stepper button:disabled { opacity: 0.35; cursor: default; }
 
 /* ---------- Vorlagen ---------- */
 

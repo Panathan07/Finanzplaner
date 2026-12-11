@@ -1,0 +1,192 @@
+/**
+ * Die Tabs liegen nebeneinander in einer waagerechten Scroll-Fläche mit Einrasten:
+ * - iPhone: mit dem Finger nach links/rechts wischen
+ * - Mac: mit zwei Fingern auf dem Trackpad seitlich scrollen (wie am Handy)
+ * - Tippen in der Tab-Leiste gleitet zum Tab; erneutes Tippen scrollt nach oben
+ *
+ * Jeder Tab scrollt für sich (behält seine Position) und hat „Zum Aktualisieren ziehen“.
+ */
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { RefreshCw } from 'lucide-react'
+
+interface TabInfo {
+  /** Ist dieser Tab gerade sichtbar? (Tastenkürzel nur dann) */
+  aktiv: boolean
+  /** Scroll-Fläche dieses Tabs (statt `window`) */
+  scroller: RefObject<HTMLDivElement | null>
+}
+
+const TabKontext = createContext<TabInfo>({ aktiv: true, scroller: { current: null } })
+
+export function useTab(): TabInfo {
+  return useContext(TabKontext)
+}
+
+/** Scroll-Fläche des Tabs nach oben bzw. an eine Position setzen */
+export function nachOben(scroller: RefObject<HTMLDivElement | null>, y = 0) {
+  scroller.current?.scrollTo({ top: y })
+}
+
+export function TabSeiten<T extends string>({ tabs, aktiv, setzen, aktualisieren, seite }: {
+  tabs: readonly T[]
+  aktiv: T
+  setzen: (t: T) => void
+  aktualisieren: () => Promise<void>
+  seite: (t: T) => ReactNode
+}) {
+  const leiste = useRef<HTMLDivElement>(null)
+  const index = tabs.indexOf(aktiv)
+  /** Ziel eines Gleitens per Tab-Leiste – solange es läuft, nicht nach Zwischenständen umschalten */
+  const ziel = useRef<number | null>(null)
+  const zielZeit = useRef<ReturnType<typeof setTimeout>>(undefined)
+
+  const breite = () => leiste.current?.clientWidth || 1
+
+  // Gewählter Tab (über die Tab-Leiste) → hingleiten
+  useEffect(() => {
+    const el = leiste.current
+    if (!el) return
+    if (Math.abs(el.scrollLeft - index * breite()) < 2) return
+    ziel.current = index
+    clearTimeout(zielZeit.current)
+    zielZeit.current = setTimeout(() => { ziel.current = null }, 900)
+    const sanft = !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    el.scrollTo({ left: index * breite(), behavior: sanft ? 'smooth' : 'auto' })
+  }, [index])
+
+  // Wischen/Scrollen → Tab-Leiste mitführen
+  const gescrollt = useCallback(() => {
+    const el = leiste.current
+    if (!el) return
+    const i = Math.round(el.scrollLeft / breite())
+    if (ziel.current !== null) {
+      if (Math.abs(el.scrollLeft - ziel.current * breite()) < 2) ziel.current = null
+      return
+    }
+    if (i !== index && tabs[i]) setzen(tabs[i])
+  }, [index, setzen, tabs])
+
+  // Fenstergröße geändert (Mac-Fenster, Drehen) → am aktuellen Tab bleiben
+  useLayoutEffect(() => {
+    const anpassen = () => {
+      const el = leiste.current
+      if (el) el.scrollLeft = tabs.indexOf(aktivRef.current) * breite()
+    }
+    window.addEventListener('resize', anpassen)
+    return () => window.removeEventListener('resize', anpassen)
+  }, [tabs])
+  const aktivRef = useRef(aktiv)
+  aktivRef.current = aktiv
+
+  return (
+    <div className="seiten" ref={leiste} onScroll={gescrollt}>
+      {tabs.map((t) => (
+        <Seite key={t} aktiv={t === aktiv} aktualisieren={aktualisieren}>
+          {seite(t)}
+        </Seite>
+      ))}
+    </div>
+  )
+}
+
+// MARK: Eine Seite mit „Zum Aktualisieren ziehen“
+
+const SCHWELLE = 70
+const HALTEN = 54
+
+function Seite({ aktiv, aktualisieren, children }: { aktiv: boolean; aktualisieren: () => Promise<void>; children: ReactNode }) {
+  const scroller = useRef<HTMLDivElement>(null)
+  const [zug, setZug] = useState(0)
+  const [laedt, setLaedt] = useState(false)
+  const [zieht, setZieht] = useState(false)
+  const laedtRef = useRef(false)
+
+  useEffect(() => {
+    const el = scroller.current
+    if (!el) return
+    let start: { x: number; y: number } | null = null
+    let richtung: 'offen' | 'runter' | 'nein' = 'nein'
+    let weite = 0
+
+    const beginn = (e: TouchEvent) => {
+      if (laedtRef.current || e.touches.length !== 1 || el.scrollTop > 0 || document.body.classList.contains('blatt-offen')) {
+        start = null
+        return
+      }
+      start = { x: e.touches[0].clientX, y: e.touches[0].clientY }
+      richtung = 'offen'
+      weite = 0
+    }
+    const bewegen = (e: TouchEvent) => {
+      if (!start || richtung === 'nein') return
+      const dx = e.touches[0].clientX - start.x
+      const dy = e.touches[0].clientY - start.y
+      if (richtung === 'offen') {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return
+        richtung = dy > 0 && dy > Math.abs(dx) && el.scrollTop <= 0 ? 'runter' : 'nein'
+        if (richtung === 'nein') return
+        setZieht(true)
+      }
+      e.preventDefault()
+      // Widerstand wie bei iOS: je weiter, desto zäher
+      weite = Math.min(130, dy * 0.5)
+      setZug(Math.max(0, weite))
+    }
+    const ende = () => {
+      if (richtung !== 'runter') {
+        start = null
+        return
+      }
+      start = null
+      richtung = 'nein'
+      setZieht(false)
+      if (weite >= SCHWELLE) {
+        laedtRef.current = true
+        setLaedt(true)
+        setZug(HALTEN)
+        navigator.vibrate?.(10)
+        const mindestens = new Promise((r) => setTimeout(r, 700))
+        void Promise.all([aktualisieren().catch(() => undefined), mindestens]).finally(() => {
+          laedtRef.current = false
+          setLaedt(false)
+          setZug(0)
+        })
+      } else {
+        setZug(0)
+      }
+    }
+
+    el.addEventListener('touchstart', beginn, { passive: true })
+    el.addEventListener('touchmove', bewegen, { passive: false })
+    el.addEventListener('touchend', ende)
+    el.addEventListener('touchcancel', ende)
+    return () => {
+      el.removeEventListener('touchstart', beginn)
+      el.removeEventListener('touchmove', bewegen)
+      el.removeEventListener('touchend', ende)
+      el.removeEventListener('touchcancel', ende)
+    }
+  }, [aktualisieren])
+
+  const anteil = Math.min(1, zug / SCHWELLE)
+
+  return (
+    <TabKontext.Provider value={{ aktiv, scroller }}>
+      <div className="seite" ref={scroller} aria-hidden={!aktiv} inert={!aktiv}>
+        <div className={`ziehen ${zieht ? '' : 'ziehen-gleiten'}`} style={{ height: zug }} aria-hidden />
+        <span
+          className={`ziehen-symbol ${zieht ? '' : 'ziehen-gleiten'} ${laedt ? 'ziehen-dreht' : ''} ${anteil >= 1 ? 'ziehen-bereit' : ''}`}
+          style={{
+            top: `calc(var(--oben) + ${Math.max(0, zug / 2 - 12)}px)`,
+            opacity: laedt ? 1 : anteil,
+            transform: laedt ? undefined : `rotate(${anteil * 270}deg)`,
+          }}
+          aria-hidden
+        >
+          <RefreshCw size={20} strokeWidth={2.2} />
+        </span>
+        {children}
+      </div>
+    </TabKontext.Provider>
+  )
+}

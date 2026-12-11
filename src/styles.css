@@ -39,14 +39,55 @@ html, body {
   margin: 0;
   background: var(--hintergrund);
   color: var(--text);
-  overscroll-behavior-y: none;
 }
 
 button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 
 /* ---------- Grundgerüst ---------- */
 
-.app { min-height: 100dvh; }
+/* Nur die Tab-Seiten scrollen, nicht das Dokument (so bleibt die Tab-Leiste fest unten) */
+html, body, #root { height: 100%; overflow: hidden; }
+.app { height: 100dvh; }
+
+/* ---------- Tab-Seiten: waagerecht wischen/scrollen ---------- */
+
+.seiten {
+  display: flex;
+  height: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain; /* kein „Zurück“-Wischen des Browsers */
+  scrollbar-width: none;
+}
+.seiten::-webkit-scrollbar { display: none; }
+
+.seite {
+  position: relative;
+  flex: 0 0 100%;
+  height: 100%;
+  overflow-x: hidden;
+  overflow-y: auto;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Offenes Blatt/Dialog: dahinter nichts scrollen oder wischen */
+body.blatt-offen .seiten, body.blatt-offen .seite { overflow: hidden; }
+
+/* Zum Aktualisieren ziehen */
+.ziehen { flex: none; }
+.ziehen-symbol {
+  position: absolute; left: 50%; z-index: 1; margin-left: -12px;
+  display: flex; width: 24px; height: 24px; align-items: center; justify-content: center;
+  color: var(--text-zweit); pointer-events: none;
+}
+.ziehen-bereit { color: var(--akzent); }
+.ziehen-gleiten { transition: height 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), top 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s; }
+.ziehen-dreht { color: var(--akzent); animation: drehen 0.8s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .ziehen-dreht { animation: none; } }
 
 .inhalt {
   max-width: 640px;

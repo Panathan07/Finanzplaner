@@ -16,6 +16,7 @@ import { DauerauftragFormular } from './planung/DauerauftragFormular'
 import { WertZeile } from './planung/Bausteine'
 import { abschnitte, betragMitVorzeichen, monatsSumme, statusText, vorschau } from './planung/hilfen'
 import './planung/planung.css'
+import { useTab } from '../komponenten/TabSeiten'
 
 type Ansicht = 'Daueraufträge' | 'Vorschau'
 const ANSICHTEN: Ansicht[] = ['Daueraufträge', 'Vorschau']
@@ -34,8 +35,9 @@ export function PlanungsAnsicht() {
 
   // ⌘N / Strg+N: neuer Dauerauftrag (nur solange dieser Tab offen ist)
   const formularOffen = formular.offen
+  const { aktiv: tabAktiv } = useTab()
   useEffect(() => {
-    if (formularOffen) return
+    if (formularOffen || !tabAktiv) return
     const taste = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'n') {
         e.preventDefault()
@@ -44,7 +46,7 @@ export function PlanungsAnsicht() {
     }
     window.addEventListener('keydown', taste)
     return () => window.removeEventListener('keydown', taste)
-  }, [formularOffen])
+  }, [formularOffen, tabAktiv])
 
   async function pausieren(a: Dauerauftrag) {
     await auftraegeSichern([{ ...a, pausiert: true }])

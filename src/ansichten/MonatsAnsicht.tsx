@@ -24,6 +24,7 @@ import {
   tagesTitel, vorlagenMenueText, vorlagenSortiert,
 } from './monat/hilfen'
 import './monat/monat.css'
+import { nachOben, useTab } from '../komponenten/TabSeiten'
 
 interface FormularZustand {
   buchung: Buchung | null
@@ -34,6 +35,7 @@ const istMac = () => typeof window !== 'undefined' && window.matchMedia?.('(hove
 
 export function MonatsAnsicht() {
   const { bestand, buchungenSichern, buchungenLoeschen, vorlagenSichern } = useDaten()
+  const tabInfo = useTab()
 
   const [monat, setMonat] = useState(() => monatsAnfang(Date.now()))
   const [richtung, setRichtung] = useState(0)
@@ -132,15 +134,16 @@ export function MonatsAnsicht() {
   }
 
   const detailOeffnen = (kategorie: string) => {
-    scrollVorher.current = window.scrollY
+    scrollVorher.current = tabInfo.scroller.current?.scrollTop ?? 0
     setDetail(kategorie)
-    window.scrollTo(0, 0)
+    nachOben(tabInfo.scroller)
   }
 
   // MARK: Tastatur (Mac): ⌘N neue Buchung, ⌘⇧A auswählen, Entf löschen, Esc fertig
 
   const tasten = useRef<(e: KeyboardEvent) => void>(() => {})
   tasten.current = (e: KeyboardEvent) => {
+    if (!tabInfo.aktiv) return
     if (document.body.classList.contains('blatt-offen') || document.querySelector('.dialog-hintergrund, .menue-hintergrund')) return
     const ziel = e.target as HTMLElement | null
     if (ziel && /^(INPUT|TEXTAREA|SELECT)$/.test(ziel.tagName)) return
@@ -169,7 +172,7 @@ export function MonatsAnsicht() {
 
   const detailSumme = detail ? kategorieSummen(ausgabenListe).find((s) => s.kategorie === detail) : undefined
   useLayoutEffect(() => {
-    if (detail === null) window.scrollTo(0, scrollVorher.current)
+    if (detail === null) nachOben(tabInfo.scroller, scrollVorher.current)
   }, [detail])
 
   const blaetter = (

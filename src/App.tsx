@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { StartBildschirm } from './komponenten/StartBildschirm'
 import { TabLeiste, type Tab } from './komponenten/TabLeiste'
 import { UpdateHinweis } from './komponenten/UpdateHinweis'
@@ -10,7 +10,8 @@ import { EinstellungenAnsicht } from './ansichten/EinstellungenAnsicht'
 import { DatenAnbieter, useDaten, useWert } from './daten/DatenKontext'
 import { planerAusfuehren } from './daten/aktionen'
 import { bestandLaden, dauerhaftAnfordern, kategorienSichern, type Bestand } from './daten/speicher'
-import { starten as syncStarten, syncEreignisse } from './sync/sync'
+import { abgleichen, starten as syncStarten, syncEreignisse } from './sync/sync'
+import { TabSeiten } from './komponenten/TabSeiten'
 import { fallbackSicherstellen, standardKategorien } from './logik/kategorien'
 
 export type Darstellung = 'system' | 'hell' | 'dunkel'
@@ -52,6 +53,8 @@ export default function App() {
   )
 }
 
+const TABS: readonly Tab[] = ['monat', 'jahr', 'planung', 'daten', 'einstellungen']
+
 function Hauptbereich() {
   const [tab, setTab] = useState<Tab>('monat')
   const [darstellung] = useWert<Darstellung>('darstellung', 'system')
@@ -81,16 +84,38 @@ function Hauptbereich() {
     return () => syncEreignisse.removeEventListener('uebernommen', neu)
   }, [neuLaden])
 
+  // Zum Aktualisieren ziehen: abgleichen (falls eingeschaltet), fällige Termine eintragen, neu laden, nach Update schauen
+  const aktualisieren = useCallback(async () => {
+    await abgleichen()
+    await planerAusfuehren()
+    await neuLaden()
+    void navigator.serviceWorker?.getRegistration().then((r) => r?.update()).catch(() => undefined)
+  }, [neuLaden])
+
+  // Erneutes Tippen auf den offenen Tab → nach oben
+  const waehlen = useCallback((t: Tab) => {
+    if (t === tab) document.querySelector<HTMLElement>('.seite:not([inert])')?.scrollTo({ top: 0, behavior: 'smooth' })
+    else setTab(t)
+  }, [tab])
+
   return (
     <div className="app einblenden">
-      <main className="inhalt" key={tab}>
-        {tab === 'monat' && <MonatsAnsicht />}
-        {tab === 'jahr' && <JahresAnsicht />}
-        {tab === 'planung' && <PlanungsAnsicht />}
-        {tab === 'daten' && <DatenAnsicht />}
-        {tab === 'einstellungen' && <EinstellungenAnsicht />}
-      </main>
-      <TabLeiste aktiv={tab} waehlen={setTab} />
+      <TabSeiten
+        tabs={TABS}
+        aktiv={tab}
+        setzen={setTab}
+        aktualisieren={aktualisieren}
+        seite={(t) => (
+          <main className="inhalt">
+            {t === 'monat' && <MonatsAnsicht />}
+            {t === 'jahr' && <JahresAnsicht />}
+            {t === 'planung' && <PlanungsAnsicht />}
+            {t === 'daten' && <DatenAnsicht />}
+            {t === 'einstellungen' && <EinstellungenAnsicht />}
+          </main>
+        )}
+      />
+      <TabLeiste aktiv={tab} waehlen={waehlen} />
       <UpdateHinweis />
     </div>
   )

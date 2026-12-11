@@ -11,7 +11,7 @@
   font-size: 40px;
   font-weight: 600;
 }
-.betrag-eingabe {
+.dauer-betrag-eingabe {
   min-width: 2ch;
   max-width: 100%;
   border: 0;
@@ -22,8 +22,8 @@
   text-align: right;
   transition: width 0.15s ease-out;
 }
-.betrag-eingabe::placeholder { color: var(--text-zweit); opacity: 0.5; }
-.betrag-euro { color: var(--text-zweit); }
+.dauer-betrag-eingabe::placeholder { color: var(--text-zweit); opacity: 0.5; }
+.dauer-betrag-euro { color: var(--text-zweit); }
 
 /* Stepper (− | +) */
 .stepper {

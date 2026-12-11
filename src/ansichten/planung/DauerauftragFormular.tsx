@@ -152,7 +152,7 @@ function Formular({ auftrag, schliessen }: { auftrag: Dauerauftrag | null; schli
         </div>
         <label className="zeile betrag-gross">
           <input
-            className="betrag-eingabe zahl"
+            className="dauer-betrag-eingabe zahl"
             inputMode="decimal"
             autoComplete="off"
             aria-label="Betrag"
@@ -161,7 +161,7 @@ function Formular({ auftrag, schliessen }: { auftrag: Dauerauftrag | null; schli
             style={{ width: `${Math.max(betragText.length, 4) + 0.5}ch` }}
             onChange={(e) => setBetragText(betragBereinigen(e.target.value))}
           />
-          <span className="betrag-euro">€</span>
+          <span className="dauer-betrag-euro">€</span>
         </label>
       </Sektion>
 

@@ -48,7 +48,7 @@ export function GeplantZeile({ termin }: { termin: GeplanterTermin }) {
   const tag = new Date(termin.datum).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })
   return (
     <div className="buchung-zeile">
-      <span className="kategorie-symbol geplant-symbol" style={{ width: 36, height: 36, background: `${farbe}1A`, color: farbe, borderColor: `${farbe}66` }}>
+      <span className="kategorie-symbol monat-geplant-symbol" style={{ width: 36, height: 36, background: `${farbe}1A`, color: farbe, borderColor: `${farbe}66` }}>
         <Symbol name={kat?.symbol ?? 'circle-help'} groesse={18} />
       </span>
       <div className="wachsen">
