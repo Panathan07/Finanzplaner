@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { StartBildschirm } from './komponenten/StartBildschirm'
 import { TabLeiste, type Tab } from './komponenten/TabLeiste'
 import { UpdateHinweis } from './komponenten/UpdateHinweis'
@@ -55,6 +55,18 @@ export default function App() {
 
 const TABS: readonly Tab[] = ['monat', 'jahr', 'planung', 'daten', 'einstellungen']
 
+/**
+ * Die Seiten werden genau einmal als Elemente erzeugt: Wechselt beim Wischen der aktive Tab,
+ * zeichnet React sie nicht neu (sonst ruckelt das Wischen und Animationen starten erneut).
+ */
+const SEITEN: Record<Tab, ReactNode> = {
+  monat: <main className="inhalt"><MonatsAnsicht /></main>,
+  jahr: <main className="inhalt"><JahresAnsicht /></main>,
+  planung: <main className="inhalt"><PlanungsAnsicht /></main>,
+  daten: <main className="inhalt"><DatenAnsicht /></main>,
+  einstellungen: <main className="inhalt"><EinstellungenAnsicht /></main>,
+}
+
 function Hauptbereich() {
   const [tab, setTab] = useState<Tab>('monat')
   const [darstellung] = useWert<Darstellung>('darstellung', 'system')
@@ -105,15 +117,7 @@ function Hauptbereich() {
         aktiv={tab}
         setzen={setTab}
         aktualisieren={aktualisieren}
-        seite={(t) => (
-          <main className="inhalt">
-            {t === 'monat' && <MonatsAnsicht />}
-            {t === 'jahr' && <JahresAnsicht />}
-            {t === 'planung' && <PlanungsAnsicht />}
-            {t === 'daten' && <DatenAnsicht />}
-            {t === 'einstellungen' && <EinstellungenAnsicht />}
-          </main>
-        )}
+        seite={(t) => SEITEN[t]}
       />
       <TabLeiste aktiv={tab} waehlen={waehlen} />
       <UpdateHinweis />

@@ -6,7 +6,7 @@
  *
  * Jeder Tab scrollt für sich (behält seine Position) und hat „Zum Aktualisieren ziehen“.
  */
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { RefreshCw } from 'lucide-react'
 
 interface TabInfo {
@@ -36,9 +36,13 @@ export function TabSeiten<T extends string>({ tabs, aktiv, setzen, aktualisieren
 }) {
   const leiste = useRef<HTMLDivElement>(null)
   const index = tabs.indexOf(aktiv)
+  const aktivRef = useRef(aktiv)
+  aktivRef.current = aktiv
   /** Ziel eines Gleitens per Tab-Leiste – solange es läuft, nicht nach Zwischenständen umschalten */
   const ziel = useRef<number | null>(null)
   const zielZeit = useRef<ReturnType<typeof setTimeout>>(undefined)
+  /** Tab wurde durch Wischen/Scrollen gewechselt → nicht selbst hingleiten (würde gegen den Finger arbeiten) */
+  const vomScrollen = useRef(false)
 
   const breite = () => leiste.current?.clientWidth || 1
 
@@ -46,6 +50,10 @@ export function TabSeiten<T extends string>({ tabs, aktiv, setzen, aktualisieren
   useEffect(() => {
     const el = leiste.current
     if (!el) return
+    if (vomScrollen.current) {
+      vomScrollen.current = false
+      return
+    }
     if (Math.abs(el.scrollLeft - index * breite()) < 2) return
     ziel.current = index
     clearTimeout(zielZeit.current)
@@ -63,8 +71,42 @@ export function TabSeiten<T extends string>({ tabs, aktiv, setzen, aktualisieren
       if (Math.abs(el.scrollLeft - ziel.current * breite()) < 2) ziel.current = null
       return
     }
-    if (i !== index && tabs[i]) setzen(tabs[i])
+    if (i !== index && tabs[i]) {
+      vomScrollen.current = true
+      setzen(tabs[i])
+    }
   }, [index, setzen, tabs])
+
+  // Mac/PC: seitliches Scrollen mit dem Trackpad blättert wie am Handy genau einen Tab weiter –
+  // in einer einzigen sanften Bewegung. Der Nachschwung des Trackpads wird geschluckt.
+  useEffect(() => {
+    const el = leiste.current
+    if (!el) return
+    let summe = 0
+    let gesperrt = false
+    let ruhe: ReturnType<typeof setTimeout> | undefined
+
+    const rad = (e: WheelEvent) => {
+      if (e.ctrlKey || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return
+      if (document.body.classList.contains('blatt-offen')) return
+      if (kannSelbstSeitlich(e.target, el, e.deltaX)) return
+      e.preventDefault()
+      clearTimeout(ruhe)
+      ruhe = setTimeout(() => { gesperrt = false; summe = 0 }, 200)
+      if (gesperrt) return
+      summe += e.deltaX
+      if (Math.abs(summe) < 30) return
+      gesperrt = true
+      const jetzt = tabs.indexOf(aktivRef.current)
+      const naechster = tabs[jetzt + Math.sign(summe)]
+      if (naechster) setzen(naechster)
+    }
+    el.addEventListener('wheel', rad, { passive: false })
+    return () => {
+      el.removeEventListener('wheel', rad)
+      clearTimeout(ruhe)
+    }
+  }, [tabs, setzen])
 
   // Fenstergröße geändert (Mac-Fenster, Drehen) → am aktuellen Tab bleiben
   useLayoutEffect(() => {
@@ -75,8 +117,6 @@ export function TabSeiten<T extends string>({ tabs, aktiv, setzen, aktualisieren
     window.addEventListener('resize', anpassen)
     return () => window.removeEventListener('resize', anpassen)
   }, [tabs])
-  const aktivRef = useRef(aktiv)
-  aktivRef.current = aktiv
 
   return (
     <div className="seiten" ref={leiste} onScroll={gescrollt}>
@@ -87,6 +127,17 @@ export function TabSeiten<T extends string>({ tabs, aktiv, setzen, aktualisieren
       ))}
     </div>
   )
+}
+
+/** Liegt unter dem Zeiger ein Element, das selbst seitlich scrollen kann (z. B. breite Tabelle)? */
+function kannSelbstSeitlich(ziel: EventTarget | null, grenze: HTMLElement, dx: number): boolean {
+  for (let el = ziel instanceof HTMLElement ? ziel : null; el && el !== grenze; el = el.parentElement) {
+    if (el.scrollWidth <= el.clientWidth + 1) continue
+    const ox = getComputedStyle(el).overflowX
+    if (ox !== 'auto' && ox !== 'scroll') continue
+    if (dx > 0 ? el.scrollLeft + el.clientWidth < el.scrollWidth - 1 : el.scrollLeft > 0) return true
+  }
+  return false
 }
 
 // MARK: Eine Seite mit „Zum Aktualisieren ziehen“
@@ -169,9 +220,11 @@ function Seite({ aktiv, aktualisieren, children }: { aktiv: boolean; aktualisier
   }, [aktualisieren])
 
   const anteil = Math.min(1, zug / SCHWELLE)
+  // Gleiches Objekt, solange sich `aktiv` nicht ändert → Seiteninhalt wird beim Ziehen nicht neu gezeichnet
+  const info = useMemo(() => ({ aktiv, scroller }), [aktiv])
 
   return (
-    <TabKontext.Provider value={{ aktiv, scroller }}>
+    <TabKontext.Provider value={info}>
       <div className="seite" ref={scroller} aria-hidden={!aktiv} inert={!aktiv}>
         <div className={`ziehen ${zieht ? '' : 'ziehen-gleiten'}`} style={{ height: zug }} aria-hidden />
         <span
