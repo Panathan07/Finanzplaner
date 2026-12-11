@@ -38,3 +38,6 @@
 .jahr-wechsel-zurueck { animation: jahr-von-links 0.25s ease-out; }
 @keyframes jahr-von-rechts { from { opacity: 0; transform: translateX(16px); } }
 @keyframes jahr-von-links { from { opacity: 0; transform: translateX(-16px); } }
+
+/* Diagramm-Karte: seitlich wischen wechselt das Jahr (nicht den Tab) */
+.jahr-wischbereich { touch-action: pan-y; }

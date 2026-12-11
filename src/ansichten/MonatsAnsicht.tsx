@@ -19,6 +19,7 @@ import { BuchungZeile, GeplantZeile } from './monat/BuchungZeile'
 import { KategorieDetail, KategorieUebersicht } from './monat/KategorieUebersicht'
 import { VorlagenVerwaltung } from './monat/Vorlagen'
 import { KontextMenue, Wischzeile, type MenuePunkt } from './monat/Wischzeile'
+import { EIGENES_WISCHEN, useSeitlichWischen } from '../komponenten/seitlichWischen'
 import {
   buchungAusVorlage, kategorieSummen, loeschenText, loeschenTitel, monatsTitel, nachTagen, saldo, standardDatum,
   tagesTitel, vorlagenMenueText, vorlagenSortiert,
@@ -74,11 +75,13 @@ export function MonatsAnsicht() {
     setFormular({ buchung: b, vorlage: null })
   }
 
+  const zusammenfassung = useRef<HTMLDivElement>(null)
   const wechsle = (wert: number) => {
     setRichtung(wert)
     setMonat((m) => monatsAnfang(plusMonate(m, wert)))
     setAusgewaehlt(new Set())
   }
+  useSeitlichWischen(zusammenfassung, wechsle)
   const zumAktuellenMonat = () => {
     const jetzt = monatsAnfang(Date.now())
     setRichtung(jetzt > monat ? 1 : -1)
@@ -246,6 +249,8 @@ export function MonatsAnsicht() {
     <div className={auswahlModus ? 'monat-auswahl' : ''}>
       <Kopf titel={auswahlModus ? `${anzahlGewaehlt} ausgewählt` : 'Finanzplaner'} rechts={leiste} />
 
+      {/* Seitlich wischen wechselt hier den Monat, nicht den Tab */}
+      <div ref={zusammenfassung} className="monat-wischbereich" {...{ [EIGENES_WISCHEN]: '' }}>
       <Sektion>
         <div className="zeile monats-waehler">
           <button className="kopf-knopf" aria-label="Vorheriger Monat" onClick={() => wechsle(-1)}><ChevronLeft size={22} /></button>
@@ -261,6 +266,7 @@ export function MonatsAnsicht() {
           <ZusammenfassungKarte einnahmen={einnahmen} ausgabenListe={ausgabenListe} />
         </div>
       </Sektion>
+      </div>
 
       <div key={monat} className={animation}>
         {ausgabenListe.length > 0 && (

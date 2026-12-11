@@ -176,3 +176,6 @@ button.zeile:disabled { cursor: default; }
   flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px;
   border: 1.5px solid transparent; font-size: 15px; white-space: nowrap; transition: background 0.2s, border-color 0.2s;
 }
+
+/* Monatszusammenfassung: seitlich wischen wechselt den Monat (nicht den Tab) */
+.monat-wischbereich { touch-action: pan-y; }

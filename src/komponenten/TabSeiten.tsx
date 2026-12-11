@@ -6,6 +6,7 @@
  *
  * Jeder Tab scrollt für sich (behält seine Position) und hat „Zum Aktualisieren ziehen“.
  */
+import { EIGENES_WISCHEN } from './seitlichWischen'
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { RefreshCw } from 'lucide-react'
 
@@ -132,6 +133,7 @@ export function TabSeiten<T extends string>({ tabs, aktiv, setzen, aktualisieren
       if (e.ctrlKey || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return
       if (document.body.classList.contains('blatt-offen')) return
       if (kannSelbstSeitlich(e.target, el, e.deltaX)) return
+      if (e.target instanceof Element && e.target.closest(`[${EIGENES_WISCHEN}]`)) return
       e.preventDefault()
       const staerke = Math.abs(e.deltaX)
       // Pause zwischen zwei Ereignissen → Finger war weg, alles beginnt neu

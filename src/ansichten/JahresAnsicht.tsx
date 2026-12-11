@@ -2,11 +2,12 @@
  * Tab „Jahr“ – Port von `JahresView` (JahresView.swift):
  * Jahr wählen, Diagramm Einnahmen/Ausgaben je Monat, Jahressumme und Liste der Monate mit Buchungen.
  */
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useDaten } from '../daten/DatenKontext'
 import { euro } from '../logik/geld'
 import { Kopf, Sektion } from '../komponenten/Liste'
+import { EIGENES_WISCHEN, useSeitlichWischen } from '../komponenten/seitlichWischen'
 import { JahresDiagramm } from './jahr/JahresDiagramm'
 import { monatsWerte } from './jahr/jahresWerte'
 import './jahr/jahr.css'
@@ -26,6 +27,9 @@ export function JahresAnsicht() {
     setRichtung(schritt > 0 ? 'vor' : 'zurueck')
     setJahr((j) => j + schritt)
   }
+  // Seitlich wischen auf dem Diagramm wechselt das Jahr, nicht den Tab
+  const diagramm = useRef<HTMLDivElement>(null)
+  useSeitlichWischen(diagramm, wechseln)
 
   const wechsel = richtung ? `jahr-wechsel-${richtung}` : ''
 
@@ -33,6 +37,7 @@ export function JahresAnsicht() {
     <>
       <Kopf titel="Jahresübersicht" />
 
+      <div ref={diagramm} className="jahr-wischbereich" {...{ [EIGENES_WISCHEN]: '' }}>
       <Sektion>
         <div className="zeile jahr-auswahl">
           <button className="jahr-pfeil" onClick={() => wechseln(-1)} aria-label="Vorheriges Jahr">
@@ -47,6 +52,7 @@ export function JahresAnsicht() {
           <JahresDiagramm werte={werte} />
         </div>
       </Sektion>
+      </div>
 
       <div className={wechsel} key={jahr}>
         <Sektion titel={`Summe ${jahr}`}>
