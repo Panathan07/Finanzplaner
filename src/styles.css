@@ -13,6 +13,9 @@
   --leiste: rgba(249, 249, 249, 0.86);
   --radius: 12px;
   --oben: env(safe-area-inset-top);
+  /* Abstand der Kopfleiste: unter der Statusleiste plus Luft für den Weichzeichner, den iOS unter die
+     Statusleiste legt (nur wo es eine Statusleiste gibt – am Mac bleibt es 0) */
+  --oben-leiste: calc(var(--oben) + min(var(--oben), 14px));
   --unten: env(safe-area-inset-bottom);
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
@@ -117,7 +120,7 @@ body.blatt-offen .seiten, body.blatt-offen .seite { overflow: hidden; }
   gap: 10px;
   min-height: 44px;
   margin: 0 -16px;
-  padding: var(--oben) 16px 0;
+  padding: var(--oben-leiste) 16px 0;
   box-sizing: content-box;
 }
 /* Hintergrund über die ganze Fensterbreite – erst sichtbar, wenn der große Titel weggescrollt ist */
