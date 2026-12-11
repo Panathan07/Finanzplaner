@@ -86,8 +86,10 @@ body.blatt-offen .seiten, body.blatt-offen .seite { overflow: hidden; }
 }
 .ziehen-bereit { color: var(--akzent); }
 .ziehen-gleiten { transition: height 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), top 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s; }
-.ziehen-dreht { color: var(--akzent); animation: drehen 0.8s linear infinite; }
-@media (prefers-reduced-motion: reduce) { .ziehen-dreht { animation: none; } }
+.ziehen-still, .ziehen-dreht { display: flex; }
+/* Ladeanzeige dreht sich immer (auch bei „Bewegung reduzieren“, wie die Systemanzeige) */
+.ziehen-dreht { animation: ziehen-drehen 0.9s linear infinite; will-change: transform; }
+@keyframes ziehen-drehen { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
 
 .inhalt {
   max-width: 640px;
@@ -261,7 +263,8 @@ body.blatt-offen .seiten, body.blatt-offen .seite { overflow: hidden; }
 .update .update-spaeter { color: var(--text-zweit); font-weight: 400; }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation: none !important; transition: none !important; }
+  /* Ladeanzeigen drehen sich trotzdem – sie zeigen, dass etwas passiert */
+  *:not(.ziehen-dreht, .ladekreis, .sync-dreht, .daten-kreis), *::before, *::after { animation: none !important; transition: none !important; }
 }
 
 /* ---------- Darstellung: Hell/Dunkel fest gewählt (Einstellungen) ---------- */

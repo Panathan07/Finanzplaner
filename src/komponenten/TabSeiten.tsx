@@ -145,7 +145,7 @@ function Seite({ aktiv, aktualisieren, children }: { aktiv: boolean; aktualisier
         setLaedt(true)
         setZug(HALTEN)
         navigator.vibrate?.(10)
-        const mindestens = new Promise((r) => setTimeout(r, 700))
+        const mindestens = new Promise((r) => setTimeout(r, 1000))
         void Promise.all([aktualisieren().catch(() => undefined), mindestens]).finally(() => {
           laedtRef.current = false
           setLaedt(false)
@@ -175,15 +175,18 @@ function Seite({ aktiv, aktualisieren, children }: { aktiv: boolean; aktualisier
       <div className="seite" ref={scroller} aria-hidden={!aktiv} inert={!aktiv}>
         <div className={`ziehen ${zieht ? '' : 'ziehen-gleiten'}`} style={{ height: zug }} aria-hidden />
         <span
-          className={`ziehen-symbol ${zieht ? '' : 'ziehen-gleiten'} ${laedt ? 'ziehen-dreht' : ''} ${anteil >= 1 ? 'ziehen-bereit' : ''}`}
+          className={`ziehen-symbol ${zieht ? '' : 'ziehen-gleiten'} ${laedt || anteil >= 1 ? 'ziehen-bereit' : ''}`}
           style={{
             top: `calc(var(--oben) + ${Math.max(0, zug / 2 - 12)}px)`,
             opacity: laedt ? 1 : anteil,
+            // Beim Ziehen dreht der Pfeil mit dem Finger, beim Laden dreht er sich von selbst (inneres Element)
             transform: laedt ? undefined : `rotate(${anteil * 270}deg)`,
           }}
           aria-hidden
         >
-          <RefreshCw size={20} strokeWidth={2.2} />
+          <span className={laedt ? 'ziehen-dreht' : 'ziehen-still'}>
+            <RefreshCw size={20} strokeWidth={2.2} />
+          </span>
         </span>
         {children}
       </div>
