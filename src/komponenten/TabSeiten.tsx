@@ -62,10 +62,45 @@ export function TabSeiten<T extends string>({ tabs, aktiv, setzen, aktualisieren
     el.scrollTo({ left: index * breite(), behavior: sanft ? 'smooth' : 'auto' })
   }, [index])
 
+  // Finger auf dem Bildschirm? (dann nicht selbst nachrücken)
+  const beruehrt = useRef(false)
+  const ruheZeit = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => {
+    const el = leiste.current
+    if (!el) return
+    const an = () => { beruehrt.current = true }
+    const aus = () => {
+      beruehrt.current = false
+      clearTimeout(ruheZeit.current)
+      ruheZeit.current = setTimeout(() => einrastenRef.current(), 400)
+    }
+    el.addEventListener('touchstart', an, { passive: true })
+    el.addEventListener('touchend', aus, { passive: true })
+    el.addEventListener('touchcancel', aus, { passive: true })
+    return () => {
+      el.removeEventListener('touchstart', an)
+      el.removeEventListener('touchend', aus)
+      el.removeEventListener('touchcancel', aus)
+    }
+  }, [])
+
+  /** Kommt das Scrollen zwischen zwei Tabs zum Stehen (z. B. Gleiten durch eine Berührung unterbrochen),
+      auf den gewählten Tab nachrücken – iOS rastet dann nicht immer selbst ein */
+  const einrasten = useCallback(() => {
+    const el = leiste.current
+    if (!el || beruehrt.current) return
+    const ziel = tabs.indexOf(aktivRef.current) * breite()
+    if (Math.abs(el.scrollLeft - ziel) > 1) el.scrollTo({ left: ziel, behavior: 'smooth' })
+  }, [tabs])
+  const einrastenRef = useRef(einrasten)
+  einrastenRef.current = einrasten
+
   // Wischen/Scrollen → Tab-Leiste mitführen
   const gescrollt = useCallback(() => {
     const el = leiste.current
     if (!el) return
+    clearTimeout(ruheZeit.current)
+    ruheZeit.current = setTimeout(einrasten, 250)
     const i = Math.round(el.scrollLeft / breite())
     if (ziel.current !== null) {
       if (Math.abs(el.scrollLeft - ziel.current * breite()) < 2) ziel.current = null
@@ -75,7 +110,7 @@ export function TabSeiten<T extends string>({ tabs, aktiv, setzen, aktualisieren
       vomScrollen.current = true
       setzen(tabs[i])
     }
-  }, [index, setzen, tabs])
+  }, [index, setzen, tabs, einrasten])
 
   // Mac/PC: seitliches Scrollen mit dem Trackpad blättert wie am Handy genau einen Tab weiter –
   // in einer einzigen sanften Bewegung. Der Nachschwung des Trackpads wird geschluckt.
