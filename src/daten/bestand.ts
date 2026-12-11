@@ -1,0 +1,21 @@
+/** Umwandeln zwischen dem gespeicherten Bestand und dem Datenstand des Abgleichs */
+import { leererStand, type SyncDaten } from '../sync/abgleich'
+import type { Bestand } from './speicher'
+
+export function alsSyncDaten(b: Bestand): SyncDaten {
+  const d = leererStand()
+  for (const e of b.buchungen) d.buchungen[e.kennung] = e
+  for (const e of b.auftraege) d.auftraege[e.kennung] = e
+  for (const e of b.vorlagen) d.vorlagen[e.kennung] = e
+  d.kategorien = b.kategorien
+  return d
+}
+
+export function alsBestand(d: SyncDaten): Bestand {
+  return {
+    buchungen: Object.values(d.buchungen),
+    auftraege: Object.values(d.auftraege),
+    vorlagen: Object.values(d.vorlagen ?? {}),
+    kategorien: d.kategorien,
+  }
+}

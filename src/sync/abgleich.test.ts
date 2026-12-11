@@ -1,0 +1,191 @@
+import { describe, expect, it } from 'vitest'
+import type { Buchung, Dauerauftrag, Kategorie } from '../daten/modelle'
+import { GRABSTEIN_AUFBEWAHRUNG, leererStand, zusammenfuehren, type SyncDaten } from './abgleich'
+
+const JETZT = new Date(2026, 11, 11, 12).getTime()
+
+function b(kennung: string, teil: Partial<Buchung> = {}): Buchung {
+  return {
+    kennung, titel: kennung, betrag: 1000, datum: new Date(2026, 11, 1).getTime(), typ: 'Ausgabe',
+    kategorie: 'Sonstiges', notiz: '', wiederkehrend: false, dauerauftragID: null, ...teil,
+  }
+}
+
+function a(kennung: string, teil: Partial<Dauerauftrag> = {}): Dauerauftrag {
+  return {
+    kennung, titel: 'Miete', betrag: 41500, typ: 'Ausgabe', kategorie: 'Miete', notiz: '',
+    start: new Date(2026, 0, 1).getTime(), intervall: 1, einheit: 'monate', endeArt: 'nie', ende: 0, anzahl: 12,
+    pausiert: false, gebuchtBis: null, erstelltAm: 0, ...teil,
+  }
+}
+
+function k(id: string, name: string, teil: Partial<Kategorie> = {}): Kategorie {
+  return { id, name, typ: 'Ausgabe', symbol: 'house', farbe: '#007AFF', ...teil }
+}
+
+function stand(buchungen: Buchung[] = [], teil: Partial<SyncDaten> = {}): SyncDaten {
+  return { ...leererStand(), buchungen: Object.fromEntries(buchungen.map((x) => [x.kennung, x])), ...teil }
+}
+
+const titel = (d: SyncDaten) => Object.keys(d.buchungen).sort()
+
+describe('Abgleich – Grundregeln', () => {
+  it('neue Einträge beider Seiten kommen zusammen', () => {
+    const basis = stand([b('A')])
+    const r = zusammenfuehren(basis, stand([b('A'), b('L')]), stand([b('A'), b('D')]), true, JETZT)
+    expect(titel(r)).toEqual(['A', 'D', 'L'])
+  })
+
+  it('Änderung nur auf einer Seite gilt', () => {
+    const basis = stand([b('A'), b('B')])
+    const lokal = stand([b('A', { betrag: 2000 }), b('B')])
+    const datei = stand([b('A'), b('B', { titel: 'neu' })])
+    const r = zusammenfuehren(basis, lokal, datei, true, JETZT)
+    expect(r.buchungen.A.betrag).toBe(2000)
+    expect(r.buchungen.B.titel).toBe('neu')
+  })
+
+  it('beide geändert → lokale Version gewinnt', () => {
+    const basis = stand([b('A')])
+    const r = zusammenfuehren(basis, stand([b('A', { betrag: 1 })]), stand([b('A', { betrag: 2 })]), true, JETZT)
+    expect(r.buchungen.A.betrag).toBe(1)
+  })
+
+  it('Fehlen allein löscht nie (veraltete Datei)', () => {
+    // Datei vom anderen Gerät ist veraltet und kennt X noch nicht – X darf nicht verschwinden
+    const basis = stand([b('A'), b('X')])
+    const r = zusammenfuehren(basis, stand([b('A'), b('X')]), stand([b('A')]), true, JETZT)
+    expect(titel(r)).toEqual(['A', 'X'])
+  })
+
+  it('lokale Löschung wird erkannt und als Grabstein weitergegeben', () => {
+    const basis = stand([b('A'), b('B')])
+    const r = zusammenfuehren(basis, stand([b('A')]), stand([b('A'), b('B')]), true, JETZT)
+    expect(titel(r)).toEqual(['A'])
+    expect(r.geloescht.B).toBe(JETZT)
+  })
+
+  it('Grabstein aus der Datei löscht lokal', () => {
+    const basis = stand([b('A'), b('B')])
+    const datei = stand([b('A')], { geloescht: { B: JETZT - 1000 } })
+    const r = zusammenfuehren(basis, stand([b('A'), b('B')]), datei, true, JETZT)
+    expect(titel(r)).toEqual(['A'])
+    expect(r.geloescht.B).toBe(JETZT - 1000)
+  })
+
+  it('Grabstein + lokal seit der Basis geändert → Eintrag bleibt (wiederbelebt), Grabstein weg', () => {
+    const basis = stand([b('B')])
+    const datei = stand([], { geloescht: { B: JETZT - 1000 } })
+    const r = zusammenfuehren(basis, stand([b('B', { betrag: 5 })]), datei, true, JETZT)
+    expect(r.buchungen.B.betrag).toBe(5)
+    expect(r.geloescht.B).toBeUndefined()
+  })
+
+  it('alte Grabsteine werden nach einem Jahr aufgeräumt', () => {
+    const datei = stand([], { geloescht: { ALT: JETZT - GRABSTEIN_AUFBEWAHRUNG - 1, NEU: JETZT - 1000 } })
+    const r = zusammenfuehren(stand(), stand(), datei, true, JETZT)
+    expect(Object.keys(r.geloescht)).toEqual(['NEU'])
+  })
+
+  it('ohne lokale Löschungen (Konfliktversion / Wiederherstellen) verschwindet nichts', () => {
+    const basis = stand([b('A'), b('B')])
+    const r = zusammenfuehren(basis, stand([b('A')]), stand([b('A')]), false, JETZT)
+    expect(r.geloescht.B).toBeUndefined()
+  })
+})
+
+describe('Abgleich – Daueraufträge', () => {
+  it('gebuchtBis wird nie zurückgedreht', () => {
+    const basis = stand([], { auftraege: { M: a('M', { gebuchtBis: 100 }) } })
+    const lokal = stand([], { auftraege: { M: a('M', { gebuchtBis: 300, betrag: 1 }) } })
+    const datei = stand([], { auftraege: { M: a('M', { gebuchtBis: 200, betrag: 2 }) } })
+    const r = zusammenfuehren(basis, lokal, datei, true, JETZT)
+    expect(r.auftraege.M.gebuchtBis).toBe(300)
+    expect(r.auftraege.M.betrag).toBe(1)
+    const r2 = zusammenfuehren(basis, datei, lokal, true, JETZT)
+    expect(r2.auftraege.M.gebuchtBis).toBe(300)
+  })
+})
+
+describe('Abgleich – erster Abgleich', () => {
+  it('gleiche Buchungen werden am Inhalt erkannt (keine Duplikate)', () => {
+    const lokal = stand([b('LOKAL-1', { titel: 'Rewe', betrag: 1250 })])
+    const datei = stand([b('DATEI-1', { titel: 'rewe', betrag: 1250, datum: new Date(2026, 11, 1, 18).getTime() })])
+    const r = zusammenfuehren(null, lokal, datei, true, JETZT)
+    expect(titel(r)).toEqual(['DATEI-1'])
+    expect(r.buchungen['DATEI-1'].kennung).toBe('DATEI-1')
+  })
+
+  it('Daueraufträge werden zugeordnet und Verweise mitgezogen', () => {
+    const lokal = stand([b('X', { dauerauftragID: 'AL' })], { auftraege: { AL: a('AL') } })
+    const datei = stand([], { auftraege: { AD: a('AD') } })
+    const r = zusammenfuehren(null, lokal, datei, true, JETZT)
+    expect(Object.keys(r.auftraege)).toEqual(['AD'])
+    expect(r.buchungen.X.dauerauftragID).toBe('AD')
+  })
+})
+
+describe('Abgleich – Kategorien', () => {
+  it('gleichnamige Kategorien werden zusammengefasst, kleinere Kennung gewinnt, Verlierer bekommt Grabstein', () => {
+    const lokal = stand([], { kategorien: [k('BBB', 'Miete')] })
+    const datei = stand([], { kategorien: [k('AAA', 'miete')] })
+    const r = zusammenfuehren(null, lokal, datei, true, JETZT)
+    expect(r.kategorien.map((x) => x.id)).toEqual(['AAA'])
+    expect(r.geloescht.BBB).toBe(JETZT)
+  })
+
+  it('zwei Geräte konvergieren auf dieselbe Liste', () => {
+    const mac = stand([], { kategorien: [k('M1', 'Miete'), k('M2', 'Essen')] })
+    const handy = stand([], { kategorien: [k('H1', 'Miete'), k('H2', 'Kino')] })
+    const nachMac = zusammenfuehren(null, mac, leererStand(), true, JETZT)
+    const nachHandy = zusammenfuehren(null, handy, nachMac, true, JETZT)
+    const macWieder = zusammenfuehren(nachMac, nachMac, nachHandy, true, JETZT)
+    const ids = (d: SyncDaten) => d.kategorien.map((x) => x.id).sort()
+    expect(ids(macWieder)).toEqual(ids(nachHandy))
+    expect(ids(nachHandy)).toEqual(['H1', 'H2', 'M2'])
+  })
+
+  it('Ausgaben zuerst, dann Einnahmen', () => {
+    const lokal = stand([], { kategorien: [k('E', 'Gehalt', { typ: 'Einnahme' }), k('A', 'Miete')] })
+    const r = zusammenfuehren(null, lokal, leererStand(), true, JETZT)
+    expect(r.kategorien.map((x) => x.typ)).toEqual(['Ausgabe', 'Einnahme'])
+  })
+})
+
+describe('Abgleich – zwei Geräte nacheinander', () => {
+  it('Mac fügt hinzu, iPhone liest veraltet und schreibt, am Ende haben alle alles', () => {
+    let datei = stand([b('A')])
+    let basisMac = datei, basisHandy = datei
+    let mac = stand([b('A')]), handy = stand([b('A')])
+
+    // Mac fügt M hinzu und gleicht ab
+    mac = stand([b('A'), b('M')])
+    const dateiMitM = zusammenfuehren(basisMac, mac, datei, true, JETZT)
+    basisMac = mac = dateiMitM
+
+    // iPhone sieht noch die alte Datei (iCloud-Verzögerung), fügt H hinzu und schreibt
+    handy = stand([b('A'), b('H')])
+    const dateiVomHandy = zusammenfuehren(basisHandy, handy, datei, true, JETZT)
+    basisHandy = handy = dateiVomHandy
+    datei = dateiVomHandy                                 // überschreibt die Mac-Version (ohne M)
+
+    // Mac gleicht ab: M darf nicht verloren gehen
+    mac = zusammenfuehren(basisMac, mac, datei, true, JETZT)
+    basisMac = datei = mac
+    expect(titel(mac)).toEqual(['A', 'H', 'M'])
+
+    // iPhone gleicht ab
+    handy = zusammenfuehren(basisHandy, handy, datei, true, JETZT)
+    expect(titel(handy)).toEqual(['A', 'H', 'M'])
+  })
+
+  it('Löschung auf einem Gerät kommt auf dem anderen an und bleibt gelöscht', () => {
+    const start = stand([b('A'), b('B')])
+    const handyNachLoeschen = zusammenfuehren(start, stand([b('A')]), start, true, JETZT)
+    const mac = zusammenfuehren(start, start, handyNachLoeschen, true, JETZT)
+    expect(titel(mac)).toEqual(['A'])
+    // nächster Abgleich des Macs mit sich selbst als Basis: B taucht nicht wieder auf
+    const nochmal = zusammenfuehren(mac, mac, handyNachLoeschen, true, JETZT)
+    expect(titel(nochmal)).toEqual(['A'])
+  })
+})
