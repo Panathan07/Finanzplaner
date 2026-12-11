@@ -1,0 +1,207 @@
+/* Aussehen wie die iPhone-App: gruppierte Listen, Systemschrift, Hell/Dunkel nach System */
+
+:root {
+  color-scheme: light dark;
+  --hintergrund: #f2f2f7;
+  --flaeche: #ffffff;
+  --text: #000000;
+  --text-zweit: #6e6e73;
+  --trenner: rgba(60, 60, 67, 0.18);
+  --akzent: #007aff;
+  --rot: #ff3b30;
+  --gruen: #34c759;
+  --leiste: rgba(249, 249, 249, 0.86);
+  --radius: 12px;
+  --oben: env(safe-area-inset-top);
+  --unten: env(safe-area-inset-bottom);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --hintergrund: #000000;
+    --flaeche: #1c1c1e;
+    --text: #ffffff;
+    --text-zweit: #98989f;
+    --trenner: rgba(84, 84, 88, 0.6);
+    --akzent: #0a84ff;
+    --rot: #ff453a;
+    --gruen: #30d158;
+    --leiste: rgba(22, 22, 23, 0.86);
+  }
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  background: var(--hintergrund);
+  color: var(--text);
+  overscroll-behavior-y: none;
+}
+
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+
+/* ---------- Grundgerüst ---------- */
+
+.app { min-height: 100dvh; }
+
+.inhalt {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: calc(var(--oben) + 8px) 16px calc(var(--unten) + 96px);
+  animation: einblenden 0.25s ease-out;
+}
+
+.einblenden { animation: einblenden 0.4s ease-out; }
+
+@keyframes einblenden {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+/* ---------- Kopf ---------- */
+
+.kopf {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  padding: 12px 4px 8px;
+}
+
+.kopf h1 { margin: 0; font-size: 34px; font-weight: 700; letter-spacing: 0.01em; }
+.kopf-rechts { display: flex; gap: 16px; color: var(--akzent); }
+
+/* ---------- Listen ---------- */
+
+.sektion { margin: 20px 0 0; }
+
+.sektion-titel {
+  margin: 0 0 6px 16px;
+  font-size: 13px;
+  font-weight: 400;
+  text-transform: uppercase;
+  color: var(--text-zweit);
+}
+
+.sektion-inhalt { background: var(--flaeche); border-radius: var(--radius); overflow: hidden; }
+
+.sektion-fuss { margin: 6px 16px 0; font-size: 13px; color: var(--text-zweit); line-height: 1.35; }
+
+.zeile {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 16px;
+  text-align: left;
+}
+
+.zeile + .zeile { border-top: 0.5px solid var(--trenner); }
+.zeile-knopf:active { background: var(--trenner); }
+
+/* ---------- Leerer Zustand ---------- */
+
+.leer { padding: 40px 24px; text-align: center; }
+.leer-symbol { color: var(--text-zweit); }
+.leer h3 { margin: 12px 0 6px; font-size: 20px; }
+.leer p { margin: 0; color: var(--text-zweit); line-height: 1.4; }
+
+/* ---------- Tab-Leiste ---------- */
+
+.tableiste {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  justify-content: center;
+  padding: 6px 4px calc(var(--unten) + 4px);
+  background: var(--leiste);
+  backdrop-filter: saturate(180%) blur(20px);
+  -webkit-backdrop-filter: saturate(180%) blur(20px);
+  border-top: 0.5px solid var(--trenner);
+}
+
+.tab {
+  flex: 1;
+  max-width: 120px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 0;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--text-zweit);
+  transition: color 0.2s;
+}
+
+.tab-aktiv { color: var(--akzent); }
+
+/* ---------- Startbildschirm ---------- */
+
+.start {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: var(--hintergrund);
+  transition: opacity 0.4s ease-out, visibility 0.4s;
+}
+
+.start-weg { opacity: 0; visibility: hidden; pointer-events: none; }
+.start h1 { margin: 4px 0 0; font-size: 34px; font-weight: 700; }
+.start p { margin: 0; font-size: 13px; color: var(--text-zweit); }
+
+.start-symbol {
+  color: var(--akzent);
+  animation: start-auftritt 0.6s cubic-bezier(0.34, 1.56, 0.64, 1), pulsieren 1.6s ease-in-out 0.6s infinite;
+}
+
+@keyframes start-auftritt { from { transform: scale(0.7); opacity: 0; } }
+@keyframes pulsieren { 50% { opacity: 0.55; } }
+
+.ladekreis {
+  width: 22px;
+  height: 22px;
+  margin-top: 12px;
+  border: 2.5px solid var(--trenner);
+  border-top-color: var(--text-zweit);
+  border-radius: 50%;
+  animation: drehen 0.8s linear infinite;
+}
+
+@keyframes drehen { to { transform: rotate(360deg); } }
+
+/* ---------- Update-Hinweis ---------- */
+
+.update {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--unten) + 72px);
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px 10px 16px;
+  background: var(--flaeche);
+  border-radius: 999px;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.18);
+  font-size: 15px;
+  white-space: nowrap;
+}
+
+.update button { color: var(--akzent); font-weight: 600; }
+.update .update-spaeter { color: var(--text-zweit); font-weight: 400; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
