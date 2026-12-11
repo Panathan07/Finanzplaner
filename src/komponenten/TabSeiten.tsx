@@ -86,7 +86,12 @@ export function TabSeiten<T extends string>({ tabs, aktiv, setzen, aktualisieren
     /** Nach einem Blättern: Nachschwung ignorieren, bis eine neue Geste beginnt */
     let gesperrt = false
     let letzte = 0
-    let ruhe: ReturnType<typeof setTimeout> | undefined
+    /** Stärkste Bewegung seit dem Blättern und ob sie seitdem deutlich abgeflaut ist */
+    let spitze = 0
+    let abgeflaut = false
+    let geblaettertUm = -Infinity
+    /** Zeitstempel des letzten Ereignisses (vom Gerät, unabhängig davon, wie beschäftigt die Seite ist) */
+    let letzteZeit = -Infinity
 
     const rad = (e: WheelEvent) => {
       if (e.ctrlKey || Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return
@@ -94,22 +99,34 @@ export function TabSeiten<T extends string>({ tabs, aktiv, setzen, aktualisieren
       if (kannSelbstSeitlich(e.target, el, e.deltaX)) return
       e.preventDefault()
       const staerke = Math.abs(e.deltaX)
-      clearTimeout(ruhe)
-      ruhe = setTimeout(() => { gesperrt = false; summe = 0; letzte = 0 }, 120)
+      // Pause zwischen zwei Ereignissen → Finger war weg, alles beginnt neu
+      if (e.timeStamp - letzteZeit > 150) {
+        gesperrt = false
+        summe = 0
+        letzte = 0
+      }
+      letzteZeit = e.timeStamp
 
       if (gesperrt) {
-        // Nachschwung wird immer schwächer – wird es wieder stärker (oder dreht die Richtung),
-        // hat eine neue Wischbewegung begonnen
-        const neueGeste = (staerke >= 6 && staerke > letzte * 1.3) || Math.sign(e.deltaX) !== Math.sign(summe)
+        // Eine Wischbewegung schwankt erst und flaut dann ab (Nachschwung). Neue Geste erst, wenn es
+        // deutlich abgeflaut war und wieder stärker wird – oder die Richtung wechselt.
+        spitze = Math.max(spitze, staerke)
+        if (staerke < spitze * 0.4) abgeflaut = true
+        const wiederStaerker = abgeflaut && staerke >= 6 && staerke > letzte * 1.5
+        const andereRichtung = Math.sign(e.deltaX) !== Math.sign(summe) && staerke >= 4
         letzte = staerke
-        if (!neueGeste) return
+        if (!(wiederStaerker || andereRichtung)) return
         gesperrt = false
         summe = 0
       }
       letzte = staerke
       summe += e.deltaX
-      if (Math.abs(summe) < 30) return
+      // Neue Geste zählt – geblättert wird aber frühestens 0,2 s nach dem letzten Mal
+      if (Math.abs(summe) < 30 || e.timeStamp - geblaettertUm < 200) return
       gesperrt = true
+      spitze = staerke
+      abgeflaut = false
+      geblaettertUm = e.timeStamp
       const jetzt = tabs.indexOf(aktivRef.current)
       const naechster = tabs[jetzt + Math.sign(summe)]
       if (naechster) {
@@ -118,10 +135,7 @@ export function TabSeiten<T extends string>({ tabs, aktiv, setzen, aktualisieren
       }
     }
     el.addEventListener('wheel', rad, { passive: false })
-    return () => {
-      el.removeEventListener('wheel', rad)
-      clearTimeout(ruhe)
-    }
+    return () => el.removeEventListener('wheel', rad)
   }, [tabs, setzen])
 
   // Fenstergröße geändert (Mac-Fenster, Drehen) → am aktuellen Tab bleiben
