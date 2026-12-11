@@ -11,7 +11,10 @@
   --rot: #ff3b30;
   --gruen: #34c759;
   --leiste: rgba(249, 249, 249, 0.86);
-  --radius: 12px;
+  /* Rundungen wie iOS 26: Listen-Gruppen, Blätter und Hinweise deutlich runder, Bedienelemente als Kapsel */
+  --radius: 26px;
+  --radius-blatt: 38px;
+  --radius-klein: 12px;
   --oben: env(safe-area-inset-top);
   /* Abstand der Kopfleiste: unter der Statusleiste plus Luft für den Weichzeichner, den iOS unter die
      Statusleiste legt (nur wo es eine Statusleiste gibt – am Mac bleibt es 0) */
@@ -361,15 +364,15 @@ input, select, textarea { font: inherit; color: var(--text); }
 }
 .feld-wert .eingabe { text-align: right; }
 .feld-wert select, .feld-wert input[type='date'] {
-  border: 0; background: var(--flaeche-2); border-radius: 8px; padding: 6px 10px; color: var(--text);
+  border: 0; background: var(--flaeche-2); border-radius: 999px; padding: 6px 12px; color: var(--text);
 }
 textarea.eingabe { resize: vertical; min-height: 60px; }
 
 .segmente {
-  display: flex; width: 100%; padding: 2px; border-radius: 9px; background: var(--flaeche-2);
+  display: flex; width: 100%; padding: 2px; border-radius: 999px; background: var(--flaeche-2);
 }
 .segmente button {
-  flex: 1; padding: 6px 8px; border-radius: 7px; font-size: 14px; font-weight: 500; transition: background 0.2s;
+  flex: 1; padding: 6px 8px; border-radius: 999px; font-size: 14px; font-weight: 500; transition: background 0.2s;
 }
 .segmente button.aktiv { background: var(--flaeche); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15); }
 :root[data-darstellung='dunkel'] .segmente button.aktiv { background: #636366; }
@@ -402,7 +405,7 @@ body.blatt-offen { overflow: hidden; }
 .blatt {
   width: 100%; max-width: 640px; max-height: calc(100dvh - var(--oben) - 12px);
   display: flex; flex-direction: column; background: var(--hintergrund);
-  border-radius: 14px 14px 0 0; animation: hochschieben 0.32s cubic-bezier(0.2, 0.9, 0.3, 1);
+  border-radius: var(--radius-blatt) var(--radius-blatt) 0 0; animation: hochschieben 0.32s cubic-bezier(0.2, 0.9, 0.3, 1);
 }
 @keyframes hochschieben { from { transform: translateY(100%); } }
 .blatt-kopf {
@@ -415,7 +418,7 @@ body.blatt-offen { overflow: hidden; }
 
 @media (min-width: 700px) {
   .blatt-hintergrund { align-items: center; }
-  .blatt { border-radius: 14px; max-height: 85dvh; animation: einblenden 0.2s ease-out; }
+  .blatt { border-radius: var(--radius-blatt); max-height: 85dvh; animation: einblenden 0.2s ease-out; }
 }
 
 /* ---------- Rückfrage (Dialog) ---------- */
@@ -425,7 +428,7 @@ body.blatt-offen { overflow: hidden; }
   display: flex; align-items: center; justify-content: center; padding: 24px; animation: einblenden 0.15s ease-out;
 }
 .dialog {
-  width: 100%; max-width: 300px; border-radius: 14px; overflow: hidden;
+  width: 100%; max-width: 300px; border-radius: 34px; overflow: hidden;
   background: color-mix(in srgb, var(--flaeche) 92%, transparent);
   backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); animation: auftauchen 0.2s ease-out;
 }
@@ -444,7 +447,7 @@ body.blatt-offen { overflow: hidden; }
   background: rgba(0, 0, 0, 0.15);
 }
 .lade-karte {
-  display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 22px 28px; border-radius: 14px;
+  display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 22px 28px; border-radius: var(--radius);
   background: color-mix(in srgb, var(--flaeche) 92%, transparent); backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px); font-size: 15px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.15);
 }

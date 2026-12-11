@@ -8,11 +8,11 @@
   position: relative; padding-top: 6px; padding-bottom: 6px; background: var(--flaeche);
 }
 .einst-kat-zeile.gezogen {
-  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18); border-radius: 10px; opacity: 0.96; cursor: grabbing;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18); border-radius: var(--radius); opacity: 0.96; cursor: grabbing;
 }
 .einst-kat-haupt {
   flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; min-height: 40px; text-align: left;
-  border-radius: 8px; transition: background 0.25s;
+  border-radius: var(--radius-klein); transition: background 0.25s;
 }
 .einst-kat-haupt:active { background: var(--trenner); }
 .einst-schloss { flex: none; }
@@ -31,7 +31,7 @@
 .einst-werkzeuge.sichtbar { max-width: 120px; margin-left: 0; opacity: 1; }
 .einst-werkzeuge button {
   display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 36px;
-  border-radius: 8px; color: var(--akzent); transition: opacity 0.25s, background 0.25s;
+  border-radius: 999px; color: var(--akzent); transition: opacity 0.25s, background 0.25s;
 }
 .einst-werkzeuge button:active { background: var(--trenner); }
 .einst-werkzeuge button:disabled { opacity: 0.3; cursor: default; }
@@ -68,18 +68,18 @@
 .einst-farben + .zeile { border-top: 0.5px solid var(--trenner); }
 
 .einst-farbwahl {
-  width: 44px; height: 30px; padding: 0; border: 0; border-radius: 8px; background: none; cursor: pointer;
+  width: 44px; height: 30px; padding: 0; border: 0; border-radius: 999px; background: none; cursor: pointer;
 }
 .einst-farbwahl::-webkit-color-swatch-wrapper { padding: 0; }
-.einst-farbwahl::-webkit-color-swatch { border: 0; border-radius: 8px; }
-.einst-farbwahl::-moz-color-swatch { border: 0; border-radius: 8px; }
+.einst-farbwahl::-webkit-color-swatch { border: 0; border-radius: 999px; }
+.einst-farbwahl::-moz-color-swatch { border: 0; border-radius: 999px; }
 
 .einst-symbole {
   display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 6px; padding: 10px 12px;
 }
 .zeile + .einst-symbole, .einst-symbole + .zeile { border-top: 0.5px solid var(--trenner); }
 .einst-symbol {
-  display: inline-flex; align-items: center; justify-content: center; height: 40px; border-radius: 8px;
+  display: inline-flex; align-items: center; justify-content: center; height: 40px; border-radius: var(--radius-klein);
   color: var(--text); transition: background 0.25s, color 0.25s;
 }
 .einst-symbol:hover { background: var(--flaeche-2); }

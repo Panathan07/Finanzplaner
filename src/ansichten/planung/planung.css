@@ -30,7 +30,7 @@
   flex: none;
   display: inline-flex;
   align-items: center;
-  border-radius: 8px;
+  border-radius: 999px;
   background: var(--flaeche-2);
 }
 .stepper button {
