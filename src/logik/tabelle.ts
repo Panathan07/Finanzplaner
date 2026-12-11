@@ -5,7 +5,8 @@
 import type { Zeitpunkt } from '../daten/modelle'
 import { zip } from './zip'
 
-export type Format = 'text' | 'datum' | 'euro' | 'zahl' | 'prozent'
+/** datum: 03.11.2025 · tag: 03.11. */
+export type Format = 'text' | 'datum' | 'tag' | 'euro' | 'zahl' | 'prozent'
 export type Farbe = 'rot' | 'gruen' | 'grau'
 /** kopf: Spaltenüberschrift · abschnitt: Zwischenüberschrift · summe: Summenzeile */
 export type Art = 'normal' | 'kopf' | 'abschnitt' | 'summe'
@@ -19,6 +20,8 @@ export interface Zelle {
   art?: Art
   /** rechtsbündig (Zahlen sind es ohnehin) */
   rechts?: boolean
+  /** über so viele Spalten verbunden (die folgenden Zellen der Zeile bleiben null) */
+  spalten?: number
 }
 
 export interface Blatt {
@@ -30,6 +33,10 @@ export interface Blatt {
   fixiert?: number
   /** Filter-Knöpfe in der ersten Zeile */
   filter?: boolean
+  /** beim Drucken auf Seitenbreite verkleinern (Standard: ja) */
+  einpassen?: boolean
+  /** Spalten, mit denen beim Drucken eine neue Seite beginnt */
+  seitenUmbrueche?: number[]
 }
 
 export const XLSX_TYP = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -98,7 +105,7 @@ function stileSammeln(blaetter: Blatt[]): Map<string, { nr: number; stil: Stil }
 // MARK: - Excel (.xlsx)
 
 function xlsxStile(stile: Map<string, { nr: number; stil: Stil }>): { xml: string; index: (s: Stil) => number } {
-  const zahlFormat: Record<Format, number> = { text: 49, datum: 164, euro: 165, zahl: 3, prozent: 166 }
+  const zahlFormat: Record<Format, number> = { text: 49, datum: 164, tag: 167, euro: 165, zahl: 3, prozent: 166 }
 
   const schriften: string[] = []
   const schriftNr = new Map<string, number>()
@@ -141,7 +148,7 @@ function xlsxStile(stile: Map<string, { nr: number; stil: Stil }>): { xml: strin
 
   const text = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
-<numFmts count="3"><numFmt numFmtId="164" formatCode="dd.mm.yyyy"/><numFmt numFmtId="165" formatCode="#,##0.00\\ &quot;€&quot;;\\-#,##0.00\\ &quot;€&quot;"/><numFmt numFmtId="166" formatCode="0.0%"/></numFmts>
+<numFmts count="4"><numFmt numFmtId="167" formatCode="dd.mm."/><numFmt numFmtId="164" formatCode="dd.mm.yyyy"/><numFmt numFmtId="165" formatCode="#,##0.00\\ &quot;€&quot;;\\-#,##0.00\\ &quot;€&quot;"/><numFmt numFmtId="166" formatCode="0.0%"/></numFmts>
 <fonts count="${schriften.length}">${schriften.join('')}</fonts>
 <fills count="${fuellungen.length}">${fuellungen.join('')}</fills>
 <borders count="${raender.length}">${raender.join('')}</borders>
@@ -165,14 +172,23 @@ function xlsxBlatt(b: Blatt, erstes: boolean, stilNr: (s: Stil) => number): stri
     : `<sheetView workbookViewId="0"${erstes ? ' tabSelected="1"' : ''}/>`
   const spalten = b.breiten.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w + 2}" customWidth="1"/>`).join('')
 
+  const verbunden: string[] = []
   const zeilen = b.zeilen.map((zeile, r) => {
     const kopf = zeile.some((z) => z?.art === 'kopf')
+    let deckt: { stil: number; bis: number } | null = null
     const zellen = zeile.map((z, c) => {
-      if (!z) return ''
       const ref = `${spaltenName(c)}${r + 1}`
+      if (!z) {
+        // überdeckte Zellen einer Verbindung bekommen denselben Stil (Hintergrund, Linie)
+        return deckt && c <= deckt.bis ? `<c r="${ref}" s="${deckt.stil}"/>` : ''
+      }
       const s = stilNr(stilVon(z))
+      if (z.spalten && z.spalten > 1) {
+        deckt = { stil: s, bis: c + z.spalten - 1 }
+        verbunden.push(`${ref}:${spaltenName(deckt.bis)}${r + 1}`)
+      }
       if (typeof z.wert === 'number') {
-        const v = z.format === 'datum' ? excelDatum(z.wert) : z.wert
+        const v = z.format === 'datum' || z.format === 'tag' ? excelDatum(z.wert) : z.wert
         return `<c r="${ref}" s="${s}"><v>${v}</v></c>`
       }
       if (z.wert === '') return `<c r="${ref}" s="${s}"/>`
@@ -182,17 +198,19 @@ function xlsxBlatt(b: Blatt, erstes: boolean, stilNr: (s: Stil) => number): stri
   }).join('')
 
   const letzte = `${spaltenName(b.breiten.length - 1)}${Math.max(b.zeilen.length, 1)}`
+  const einpassen = b.einpassen ?? true
   return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>
-<dimension ref="A1:${letzte}"/>
+${einpassen ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>\n' : ''}<dimension ref="A1:${letzte}"/>
 <sheetViews>${ansicht}</sheetViews>
 <sheetFormatPr defaultRowHeight="18" customHeight="1"/>
 <cols>${spalten}</cols>
 <sheetData>${zeilen}</sheetData>
 ${b.filter ? `<autoFilter ref="A1:${letzte}"/>` : ''}
+${verbunden.length ? `<mergeCells count="${verbunden.length}">${verbunden.map((v) => `<mergeCell ref="${v}"/>`).join('')}</mergeCells>` : ''}
 <pageMargins left="0.6" right="0.6" top="0.75" bottom="0.75" header="0.3" footer="0.3"/>
-<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>
+<pageSetup paperSize="9" orientation="landscape"${einpassen ? ' fitToWidth="1" fitToHeight="0"' : ''}/>
+${b.seitenUmbrueche?.length ? `<colBreaks count="${b.seitenUmbrueche.length}" manualBreakCount="${b.seitenUmbrueche.length}">${b.seitenUmbrueche.map((c) => `<brk id="${c}" max="1048575" man="1"/>`).join('')}</colBreaks>` : ''}
 </worksheet>`
 }
 
@@ -269,12 +287,13 @@ const ODS_NS = 'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" 
 
 const ODS_ZAHLEN = `
 <number:date-style style:name="N_datum" number:language="de" number:country="DE"><number:day number:style="long"/><number:text>.</number:text><number:month number:style="long"/><number:text>.</number:text><number:year number:style="long"/></number:date-style>
+<number:date-style style:name="N_tag" number:language="de" number:country="DE"><number:day number:style="long"/><number:text>.</number:text><number:month number:style="long"/><number:text>.</number:text></number:date-style>
 <number:currency-style style:name="N_euro_p" style:volatile="true" number:language="de" number:country="DE"><number:number number:decimal-places="2" number:min-decimal-places="2" number:min-integer-digits="1" number:grouping="true"/><number:text> </number:text><number:currency-symbol number:language="de" number:country="DE">€</number:currency-symbol></number:currency-style>
 <number:currency-style style:name="N_euro" number:language="de" number:country="DE"><number:text>-</number:text><number:number number:decimal-places="2" number:min-decimal-places="2" number:min-integer-digits="1" number:grouping="true"/><number:text> </number:text><number:currency-symbol number:language="de" number:country="DE">€</number:currency-symbol><style:map style:condition="value()&gt;=0" style:apply-style-name="N_euro_p"/></number:currency-style>
 <number:number-style style:name="N_zahl" number:language="de" number:country="DE"><number:number number:decimal-places="0" number:min-decimal-places="0" number:min-integer-digits="1" number:grouping="true"/></number:number-style>
 <number:percentage-style style:name="N_proz" number:language="de" number:country="DE"><number:number number:decimal-places="1" number:min-decimal-places="1" number:min-integer-digits="1"/><number:text> %</number:text></number:percentage-style>`
 
-const odsZahlStil: Record<Format, string | null> = { text: null, datum: 'N_datum', euro: 'N_euro', zahl: 'N_zahl', prozent: 'N_proz' }
+const odsZahlStil: Record<Format, string | null> = { text: null, datum: 'N_datum', tag: 'N_tag', euro: 'N_euro', zahl: 'N_zahl', prozent: 'N_proz' }
 
 function odsZellStil(name: string, s: Stil): string {
   const zahl = s.format !== 'text' || s.rechts
@@ -301,22 +320,33 @@ export function odsDatei(blaetter: Blatt[], jetzt = new Date()): Uint8Array<Arra
 
   // Spaltenbreiten als eigene Stile
   const breiten = [...new Set(blaetter.flatMap((b) => b.breiten))]
-  const spaltenStile = breiten.map((w) => `<style:style style:name="co${w}" style:family="table-column"><style:table-column-properties fo:break-before="auto" style:column-width="${((w + 2) * 0.21).toFixed(2)}cm"/></style:style>`).join('')
+  const spaltenStile = breiten.map((w) => ['auto', 'page'].map((umbruch) =>
+    `<style:style style:name="co${w}${umbruch === 'page' ? 'u' : ''}" style:family="table-column"><style:table-column-properties fo:break-before="${umbruch}" style:column-width="${((w + 2) * 0.21).toFixed(2)}cm"/></style:style>`).join('')).join('')
 
   const tabellen = blaetter.map((b) => {
-    const spalten = b.breiten.map((w) => `<table:table-column table:style-name="co${w}" table:default-cell-style-name="Default"/>`).join('')
+    const spalten = b.breiten.map((w, i) => `<table:table-column table:style-name="co${w}${b.seitenUmbrueche?.includes(i) ? 'u' : ''}" table:default-cell-style-name="Default"/>`).join('')
     const zeilen = b.zeilen.map((zeile) => {
       const kopf = zeile.some((z) => z?.art === 'kopf')
+      let gedeckt = 0
       const zellen = zeile.map((z) => {
-        if (!z) return '<table:table-cell/>'
-        const st = `table:style-name="${stilName(z)}"`
+        if (!z) {
+          if (gedeckt > 0) { gedeckt--; return '<table:covered-table-cell/>' }
+          return '<table:table-cell/>'
+        }
+        gedeckt = 0
+        let st = `table:style-name="${stilName(z)}"`
+        if (z.spalten && z.spalten > 1) {
+          st += ` table:number-columns-spanned="${z.spalten}" table:number-rows-spanned="1"`
+          gedeckt = z.spalten - 1
+        }
         if (typeof z.wert === 'string') {
           return z.wert === ''
             ? `<table:table-cell ${st}/>`
             : `<table:table-cell ${st} office:value-type="string"><text:p>${xml(z.wert)}</text:p></table:table-cell>`
         }
         switch (z.format) {
-          case 'datum': {
+          case 'datum':
+          case 'tag': {
             const [j, m, d] = tagTeile(z.wert)
             return `<table:table-cell ${st} office:value-type="date" office:date-value="${j}-${zwei(m)}-${zwei(d)}"/>`
           }
@@ -330,7 +360,7 @@ export function odsDatei(blaetter: Blatt[], jetzt = new Date()): Uint8Array<Arra
       }).join('')
       return `<table:table-row table:style-name="${kopf ? 'roKopf' : 'ro'}">${zellen}</table:table-row>`
     }).join('\n')
-    return `<table:table table:name="${xml(b.name)}" table:style-name="ta">${spalten}\n${zeilen}</table:table>`
+    return `<table:table table:name="${xml(b.name)}" table:style-name="${(b.einpassen ?? true) ? 'ta' : 'taFrei'}">${spalten}\n${zeilen}</table:table>`
   }).join('\n')
 
   const filterBereiche = blaetter
@@ -343,6 +373,7 @@ export function odsDatei(blaetter: Blatt[], jetzt = new Date()): Uint8Array<Arra
 <office:automatic-styles>
 ${ODS_ZAHLEN}
 <style:style style:name="ta" style:family="table" style:master-page-name="Default"><style:table-properties table:display="true" style:writing-mode="lr-tb"/></style:style>
+<style:style style:name="taFrei" style:family="table" style:master-page-name="Frei"><style:table-properties table:display="true" style:writing-mode="lr-tb"/></style:style>
 <style:style style:name="ro" style:family="table-row"><style:table-row-properties style:row-height="0.6cm" fo:break-before="auto" style:use-optimal-row-height="false"/></style:style>
 <style:style style:name="roKopf" style:family="table-row"><style:table-row-properties style:row-height="0.75cm" fo:break-before="auto" style:use-optimal-row-height="false"/></style:style>
 ${spaltenStile}
@@ -360,8 +391,8 @@ ${filterBereiche ? `<table:database-ranges>${filterBereiche}</table:database-ran
 <style:default-style style:family="table-cell"><style:text-properties fo:language="de" fo:country="DE" fo:font-size="11pt"/></style:default-style>
 <style:style style:name="Default" style:family="table-cell"/>
 </office:styles>
-<office:automatic-styles><style:page-layout style:name="pm1"><style:page-layout-properties style:print-orientation="landscape" fo:page-width="29.7cm" fo:page-height="21cm" style:scale-to-X="1" style:scale-to-Y="0"/></style:page-layout></office:automatic-styles>
-<office:master-styles><style:master-page style:name="Default" style:page-layout-name="pm1"/></office:master-styles>
+<office:automatic-styles><style:page-layout style:name="pm1"><style:page-layout-properties style:print-orientation="landscape" fo:page-width="29.7cm" fo:page-height="21cm" style:scale-to-X="1" style:scale-to-Y="0"/></style:page-layout><style:page-layout style:name="pm2"><style:page-layout-properties style:print-orientation="landscape" fo:page-width="29.7cm" fo:page-height="21cm"/></style:page-layout></office:automatic-styles>
+<office:master-styles><style:master-page style:name="Default" style:page-layout-name="pm1"/><style:master-page style:name="Frei" style:page-layout-name="pm2"/></office:master-styles>
 </office:document-styles>`
 
   const fixierung = blaetter.map((b) => {

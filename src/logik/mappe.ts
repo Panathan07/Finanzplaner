@@ -1,8 +1,8 @@
 /**
  * Inhalt der formatierten Tabellen-Datei (Excel / LibreOffice):
- * Buchungen · Monate · Kategorien · Daueraufträge – zum Lesen und Auswerten, nicht zum Zurückspielen.
+ * ein Blatt je Jahr (Übersicht + 12 Monatstabellen nebeneinander) · Kategorien · Daueraufträge – zum Lesen und Auswerten, nicht zum Zurückspielen.
  */
-import { anzeigeTitel, istWiederkehrend, type Buchung, type BuchungsTyp, type Dauerauftrag, type Kategorie, type Zeitpunkt } from '../daten/modelle'
+import { anzeigeTitel, type Buchung, type BuchungsTyp, type Dauerauftrag, type Kategorie, type Zeitpunkt } from '../daten/modelle'
 import { istBeendet, naechsterTermin, rhythmusText, termin } from './planer'
 import { ODS_TYP, XLSX_TYP, odsDatei, xlsxDatei, type Blatt, type Zelle } from './tabelle'
 
@@ -16,7 +16,6 @@ const kopf = (wert: string, rechts = false): Zelle => ({ wert, art: 'kopf', rech
 const text = (wert: string, extra: Partial<Zelle> = {}): Zelle => ({ wert, ...extra })
 const euro = (cent: number, extra: Partial<Zelle> = {}): Zelle => ({ wert: cent / 100, format: 'euro', ...extra })
 const datum = (t: Zeitpunkt): Zelle => ({ wert: t, format: 'datum' })
-const anzahl = (n: number, extra: Partial<Zelle> = {}): Zelle => ({ wert: n, format: 'zahl', ...extra })
 
 /** grün bei Plus, rot bei Minus */
 const vorzeichenFarbe = (cent: number) => (cent < 0 ? 'rot' : cent > 0 ? 'gruen' : undefined)
@@ -31,30 +30,102 @@ function breite(texte: string[], min: number, max: number): number {
 
 // MARK: - Blätter
 
-function buchungsBlatt(buchungen: Buchung[]): Blatt {
-  const sortiert = [...buchungen].sort((a, b) => a.datum - b.datum || a.titel.localeCompare(b.titel, 'de'))
-  const zeilen: Zelle[][] = [[
-    kopf('Datum'), kopf('Typ'), kopf('Kategorie'), kopf('Bezeichnung'), kopf('Betrag', true), kopf('Wiederkehrend'), kopf('Notiz'),
-  ]]
-  for (const b of sortiert) {
+/** Ein Tabellenblock: 4 Spalten breit; oben Titel, Einnahmen, Ausgaben, Saldo, Spaltenköpfe */
+interface Block { breiten: number[]; zeilen: (Zelle | null)[][] }
+const BLOCK_KOPF = 5
+
+function summenKopf(titel: string, ein: number, aus: number, spalten: [string, string, string, string]): (Zelle | null)[][] {
+  const saldo = ein - aus
+  return [
+    [{ wert: titel, art: 'kopf', spalten: 4 }, null, null, null],
+    [text('Einnahmen', { spalten: 3 }), null, null, euro(ein, { farbe: ein ? 'gruen' : undefined })],
+    [text('Ausgaben', { spalten: 3 }), null, null, euro(aus, { farbe: aus ? 'rot' : undefined })],
+    [text('Saldo', { art: 'summe', spalten: 3 }), null, null, euro(saldo, { art: 'summe', farbe: vorzeichenFarbe(saldo) })],
+    spalten.map((t, i) => text(t, { art: 'abschnitt', rechts: i === 3 || (spalten[0] === 'Monat' && i > 0) })),
+  ]
+}
+
+function summenVon(liste: Buchung[]): Summen {
+  const s = leer()
+  for (const b of liste) dazu(s, b)
+  return s
+}
+
+function monatsBlock(jahr: number, monat: number, buchungen: Buchung[]): Block {
+  const liste = buchungen
+    .filter((b) => new Date(b.datum).getMonth() === monat)
+    .sort((a, b) => a.datum - b.datum || anzeigeTitel(a).localeCompare(anzeigeTitel(b), 'de'))
+  const s = summenVon(liste)
+  const zeilen = summenKopf(monatsName.format(new Date(jahr, monat, 1)), s.ein, s.aus, ['Datum', 'Bezeichnung', 'Kategorie', 'Betrag'])
+  for (const b of liste) {
     const betrag = mitVorzeichen(b)
     zeilen.push([
-      datum(b.datum),
-      text(b.typ),
-      text(b.kategorie),
-      text(b.titel),
+      { wert: b.datum, format: 'tag' },
+      text(anzeigeTitel(b)),
+      text(b.kategorie, { farbe: 'grau' }),
       euro(betrag, { farbe: vorzeichenFarbe(betrag) }),
-      text(istWiederkehrend(b) ? 'ja' : ''),
-      text(b.notiz, { farbe: 'grau' }),
     ])
   }
+  if (liste.length === 0) zeilen.push([text('keine Buchungen', { farbe: 'grau', spalten: 4 }), null, null, null])
   return {
-    name: 'Buchungen',
-    breiten: [11, 9, breite(sortiert.map((b) => b.kategorie), 12, 28), breite(sortiert.map((b) => b.titel), 16, 40), 13, 13, breite(sortiert.map((b) => b.notiz), 12, 50)],
+    breiten: [7, breite(liste.map(anzeigeTitel), 12, 26), breite(liste.map((b) => b.kategorie), 10, 18), 11],
     zeilen,
-    fixiert: 1,
-    filter: true,
   }
+}
+
+function jahresUebersicht(jahr: number, buchungen: Buchung[]): Block {
+  const s = summenVon(buchungen)
+  const zeilen = summenKopf(`Jahr ${jahr}`, s.ein, s.aus, ['Monat', 'Einnahmen', 'Ausgaben', 'Saldo'])
+  for (let m = 0; m < 12; m++) {
+    const ms = summenVon(buchungen.filter((b) => new Date(b.datum).getMonth() === m))
+    const saldo = ms.ein - ms.aus
+    const leerMonat = ms.n === 0
+    zeilen.push([
+      text(monatsName.format(new Date(jahr, m, 1)), { farbe: leerMonat ? 'grau' : undefined }),
+      euro(ms.ein, { farbe: leerMonat ? 'grau' : undefined }),
+      euro(ms.aus, { farbe: leerMonat ? 'grau' : undefined }),
+      euro(saldo, { farbe: leerMonat ? 'grau' : vorzeichenFarbe(saldo) }),
+    ])
+  }
+  return { breiten: [15, 12, 12, 12], zeilen }
+}
+
+/** so viel Spaltenbreite passt auf eine Querformat-Seite (Zeichen + Rand je Spalte) */
+const SEITE = 120
+
+/** Blöcke nebeneinander, getrennt durch eine schmale leere Spalte; beim Drucken bleibt jeder Block auf einer Seite */
+function nebeneinander(bloecke: Block[]): { breiten: number[]; zeilen: (Zelle | null)[][]; seitenUmbrueche: number[] } {
+  const breiten: number[] = []
+  const seitenUmbrueche: number[] = []
+  let seite = 0
+  const hoehe = Math.max(...bloecke.map((b) => b.zeilen.length))
+  const zeilen: (Zelle | null)[][] = Array.from({ length: hoehe }, () => [])
+  bloecke.forEach((block, i) => {
+    if (i > 0) {
+      breiten.push(1)
+      for (const z of zeilen) z.push(null)
+      seite += 3
+    }
+    const blockBreite = block.breiten.reduce((s, w) => s + w + 2, 0)
+    if (i > 0 && seite + blockBreite > SEITE) {
+      seitenUmbrueche.push(breiten.length)
+      seite = 0
+    }
+    seite += blockBreite
+    breiten.push(...block.breiten)
+    for (let r = 0; r < hoehe; r++) {
+      const zeile = block.zeilen[r] ?? []
+      for (let c = 0; c < block.breiten.length; c++) zeilen[r].push(zeile[c] ?? null)
+    }
+  })
+  return { breiten, zeilen, seitenUmbrueche }
+}
+
+function jahresBlatt(jahr: number, buchungen: Buchung[]): Blatt {
+  const imJahr = buchungen.filter((b) => new Date(b.datum).getFullYear() === jahr)
+  const bloecke = [jahresUebersicht(jahr, imJahr)]
+  for (let m = 0; m < 12; m++) bloecke.push(monatsBlock(jahr, m, imJahr))
+  return { name: String(jahr), ...nebeneinander(bloecke), fixiert: BLOCK_KOPF, einpassen: false }
 }
 
 interface Summen { ein: number; aus: number; n: number }
@@ -62,45 +133,6 @@ const leer = (): Summen => ({ ein: 0, aus: 0, n: 0 })
 function dazu(s: Summen, b: Buchung) {
   if (b.typ === 'Einnahme') s.ein += b.betrag; else s.aus += b.betrag
   s.n++
-}
-
-function summenZeile(titel: string, s: Summen, art: 'normal' | 'summe'): Zelle[] {
-  const saldo = s.ein - s.aus
-  return [
-    text(titel, { art }),
-    euro(s.ein, { art }),
-    euro(s.aus, { art }),
-    euro(saldo, { art, farbe: vorzeichenFarbe(saldo) }),
-    anzahl(s.n, { art }),
-  ]
-}
-
-function monatsBlatt(buchungen: Buchung[]): Blatt {
-  const proMonat = new Map<string, { jahr: number; monat: number; s: Summen }>()
-  for (const b of buchungen) {
-    const d = new Date(b.datum)
-    const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
-    if (!proMonat.has(k)) proMonat.set(k, { jahr: d.getFullYear(), monat: d.getMonth(), s: leer() })
-    dazu(proMonat.get(k)!.s, b)
-  }
-  const monate = [...proMonat.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, m]) => m)
-  const jahre = [...new Set(monate.map((m) => m.jahr))]
-
-  const zeilen: (Zelle | null)[][] = [[kopf('Monat'), kopf('Einnahmen', true), kopf('Ausgaben', true), kopf('Saldo', true), kopf('Buchungen', true)]]
-  const gesamt = leer()
-  for (const jahr of jahre) {
-    const summe = leer()
-    for (const m of monate.filter((x) => x.jahr === jahr)) {
-      zeilen.push(summenZeile(monatsName.format(new Date(m.jahr, m.monat, 1)), m.s, 'normal'))
-      summe.ein += m.s.ein; summe.aus += m.s.aus; summe.n += m.s.n
-    }
-    zeilen.push(summenZeile(`Summe ${jahr}`, summe, 'summe'))
-    zeilen.push([])
-    gesamt.ein += summe.ein; gesamt.aus += summe.aus; gesamt.n += summe.n
-  }
-  if (jahre.length > 1) zeilen.push(summenZeile('Gesamt', gesamt, 'summe'))
-  else zeilen.pop()   // Leerzeile am Ende weg
-  return { name: 'Monate', breiten: [16, 14, 14, 14, 11], zeilen, fixiert: 1 }
 }
 
 function kategorieBlatt(buchungen: Buchung[], kategorien: Kategorie[]): Blatt {
@@ -181,7 +213,8 @@ function auftragsBlatt(auftraege: Dauerauftrag[]): Blatt {
 }
 
 export function mappe(d: MappeDaten): Blatt[] {
-  const blaetter = [buchungsBlatt(d.buchungen), monatsBlatt(d.buchungen), kategorieBlatt(d.buchungen, d.kategorien)]
+  const jahre = [...new Set(d.buchungen.map((b) => new Date(b.datum).getFullYear()))].sort((a, b) => a - b)
+  const blaetter = [...jahre.map((j) => jahresBlatt(j, d.buchungen)), kategorieBlatt(d.buchungen, d.kategorien)]
   if (d.auftraege.length > 0) blaetter.push(auftragsBlatt(d.auftraege))
   return blaetter
 }

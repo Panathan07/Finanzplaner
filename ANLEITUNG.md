@@ -56,7 +56,7 @@ Das kann man beliebig oft wiederholen, es entstehen keine Duplikate. Einmal auf 
 - **Planung:** Daueraufträge (Miete, Gehalt, Abos …) mit Rhythmus, Ende und Pause. Fällige Termine werden automatisch eingetragen.
 - **Daten:**
   - CSV-Export (über das Teilen-Menü auch per AirDrop) und CSV-Import mit Vorschau
-  - Tabelle zum Ansehen: formatierte Excel- (.xlsx) oder LibreOffice-Datei (.ods) mit den Blättern Buchungen, Monate, Kategorien und Daueraufträge – nur zum Lesen, zum Zurückspielen den CSV-Export nehmen
+  - Tabelle zum Ansehen: formatierte Excel- (.xlsx) oder LibreOffice-Datei (.ods) mit einem Blatt pro Jahr (Jahresübersicht und die zwölf Monate als Tabellen nebeneinander) sowie Kategorien und Daueraufträgen – nur zum Lesen, zum Zurückspielen den CSV-Export nehmen
   - Beispiel & Anleitung
   - **Lokale Sicherung:** Einmal am Tag (nur bei Änderungen) sowie vor Abgleich, Import und Wiederherstellen legt die App eine Kopie aller Daten auf dem Gerät ab. Ältere werden ausgedünnt (pro Tag, Woche, Monat – bis zu einem Jahr). Jede Sicherung lässt sich zurückholen („Fehlendes zurückholen“ oder „Stand von damals übernehmen“) oder als Datei speichern. Wird die App vom Home-Bildschirm gelöscht, sind die lokalen Sicherungen weg – deshalb ab und zu „Als Datei sichern“.
 - **Einstellungen:**

@@ -251,7 +251,7 @@ function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
       {/* Formatierte Tabelle zum Lesen */}
       <Sektion
         titel="Tabelle zum Ansehen"
-        fuss="Übersichtlich formatiert mit den Blättern Buchungen, Monate, Kategorien und Daueraufträge – zum Lesen, Ausdrucken und Auswerten. Zum Zurückspielen in die App bitte den CSV-Export verwenden."
+        fuss="Ein Blatt pro Jahr mit Jahresübersicht und den zwölf Monaten als Tabellen nebeneinander, dazu Kategorien und Daueraufträge – zum Lesen, Ausdrucken und Auswerten. Zum Zurückspielen in die App bitte den CSV-Export verwenden."
       >
         <Zeile onClick={keineBuchungen ? undefined : () => void tabelleExportieren('xlsx')}>
           <span className={`daten-aktion ${keineBuchungen ? 'daten-aus' : ''}`}><FileSpreadsheet size={20} /> Als Excel-Datei (.xlsx)</span>

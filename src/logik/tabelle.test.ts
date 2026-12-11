@@ -41,15 +41,21 @@ describe('Tabellen-Export', () => {
     expect(crc32(new TextEncoder().encode('123456789'))).toBe(0xcbf43926)
   })
 
-  it('baut die Blätter', () => {
+  it('baut ein Blatt je Jahr mit Monaten nebeneinander', () => {
     const blaetter = mappe(daten)
-    expect(blaetter.map((b) => b.name)).toEqual(['Buchungen', 'Monate', 'Kategorien', 'Daueraufträge'])
-    expect(blaetter[0].zeilen).toHaveLength(6)
-    // Monate: 2 Monate 2025 + Summe, Leerzeile, 1 Monat 2026 + Summe, Leerzeile, Gesamt
-    const monate = blaetter[1].zeilen.map((z) => z[0]?.wert)
-    expect(monate).toEqual(['Monat', 'November 2025', 'Dezember 2025', 'Summe 2025', undefined, 'Januar 2026', 'Summe 2026', undefined, 'Gesamt'])
-    // Gesamt-Saldo
-    expect(blaetter[1].zeilen.at(-1)![3]!.wert).toBeCloseTo((250000 + 260000 - 4567 - 85000 - 2350) / 100)
+    expect(blaetter.map((b) => b.name)).toEqual(['2025', '2026', 'Kategorien', 'Daueraufträge'])
+    const j = blaetter[0]
+    // Übersicht + 12 Monate à 4 Spalten, dazwischen je eine leere Spalte
+    expect(j.breiten).toHaveLength(13 * 4 + 12)
+    const titel = j.zeilen[0].filter((z) => z?.art === 'kopf').map((z) => z!.wert)
+    expect(titel).toEqual(['Jahr 2025', 'Januar 2025', 'Februar 2025', 'März 2025', 'April 2025', 'Mai 2025', 'Juni 2025',
+      'Juli 2025', 'August 2025', 'September 2025', 'Oktober 2025', 'November 2025', 'Dezember 2025'])
+    // Saldo des Jahres 2025: 2500 − 45,67 − 850
+    expect(j.zeilen[3][3]!.wert).toBeCloseTo(1604.33)
+    // November-Block beginnt bei Spalte 11 × 5 = 55: Saldo und erste Buchung
+    expect(j.zeilen[3][58]!.wert).toBeCloseTo(2454.33)
+    expect(j.zeilen[5][56]!.wert).toBe('Supermarkt')
+    expect(j.zeilen[5][58]!.wert).toBeCloseTo(-45.67)
   })
 
   it('schreibt xlsx und ods', () => {
@@ -68,6 +74,8 @@ describe('Tabellen-Export', () => {
     expect(lesbar(o.daten)).toContain('office:date-value="2025-11-03"')
     // Excel-Datum 03.11.2025 = 45964
     expect(lesbar(x.daten)).toContain('<v>45964</v>')
+    expect(lesbar(x.daten)).toContain('<mergeCell ref="A1:D1"/>')
+    expect(lesbar(o.daten)).toContain('table:number-columns-spanned="4"')
 
     // Zum Ansehen: TABELLE_ORDNER=/pfad npm test
     const ordner = process.env.TABELLE_ORDNER
