@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArchiveRestore, ChevronRight, CircleQuestionMark, FileInput, RefreshCw, Send, SquareArrowDown, SquareArrowUp } from 'lucide-react'
+import { ArchiveRestore, ChevronRight, FileSpreadsheet, CircleQuestionMark, FileInput, RefreshCw, Send, SquareArrowDown, SquareArrowUp } from 'lucide-react'
 import { Kopf, Sektion, Zeile } from '../komponenten/Liste'
 import { Feld } from '../komponenten/Felder'
 import { Dialog } from '../komponenten/Dialog'
@@ -8,6 +8,7 @@ import { aenderungen, useDaten } from '../daten/DatenKontext'
 import { altdateiUebernehmen, planerAusfuehren } from '../daten/aktionen'
 import { sichern } from '../daten/sicherung'
 import { csvText, dateiName, fehlerText, gesamtLesen, textAusBytes, uebernehmen, type GesamtErgebnis } from '../logik/csv'
+import { tabellenDatei, type TabellenFormat } from '../logik/mappe'
 import { SyncAnsicht, zeitText } from './sync/SyncAnsicht'
 import { useSyncStatus } from '../sync/sync'
 import { BeispielAnsicht } from './daten/BeispielAnsicht'
@@ -80,6 +81,26 @@ function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
         await zeichnenLassen()
         herunterladen(inhalt, name)
         setMeldung(`Export gespeichert: ${name}`)
+      }
+    } catch (e) {
+      setMeldung(`Export fehlgeschlagen: ${fehlerMeldung(e)}`)
+    } finally {
+      setLadeText(null)
+    }
+  }
+
+  /** Schön formatierte Tabelle (Excel / LibreOffice) – zum Lesen, nicht zum Zurückspielen */
+  async function tabelleExportieren(format: TabellenFormat) {
+    setMeldung(null)
+    try {
+      const { daten, name, typ } = tabellenDatei(aktuell.current, format)
+      if (teilbar) {
+        await weitergeben(daten, name, 'Finanzplaner', typ)
+      } else {
+        setLadeText('Tabelle wird erstellt …')
+        await zeichnenLassen()
+        herunterladen(daten, name, typ)
+        setMeldung(`Tabelle gespeichert: ${name}`)
       }
     } catch (e) {
       setMeldung(`Export fehlgeschlagen: ${fehlerMeldung(e)}`)
@@ -223,6 +244,19 @@ function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
         <Zeile onClick={() => oeffnen('beispiel')}>
           <span className="daten-aktion wachsen"><CircleQuestionMark size={20} /> Beispiel & Anleitung ansehen</span>
           <ChevronRight size={18} className="daten-pfeil" />
+        </Zeile>
+      </Sektion>
+
+      {/* Formatierte Tabelle zum Lesen */}
+      <Sektion
+        titel="Tabelle zum Ansehen"
+        fuss="Übersichtlich formatiert mit den Blättern Buchungen, Monate, Kategorien und Daueraufträge – zum Lesen, Ausdrucken und Auswerten. Zum Zurückspielen in die App bitte den CSV-Export verwenden."
+      >
+        <Zeile onClick={keineBuchungen ? undefined : () => void tabelleExportieren('xlsx')}>
+          <span className={`daten-aktion ${keineBuchungen ? 'daten-aus' : ''}`}><FileSpreadsheet size={20} /> Als Excel-Datei (.xlsx)</span>
+        </Zeile>
+        <Zeile onClick={keineBuchungen ? undefined : () => void tabelleExportieren('ods')}>
+          <span className={`daten-aktion ${keineBuchungen ? 'daten-aus' : ''}`}><FileSpreadsheet size={20} /> Als LibreOffice-Datei (.ods)</span>
         </Zeile>
       </Sektion>
 
