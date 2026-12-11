@@ -6,9 +6,15 @@ export function UpdateHinweis() {
     needRefresh: [neu, setNeu],
     updateServiceWorker,
   } = useRegisterSW({
-    // Beim Öffnen und dann stündlich nach einer neuen Version schauen
+    // Beim Start, bei jedem Zurückkehren in die App und stündlich nach einer neuen Version schauen
     onRegisteredSW(_url, registrierung) {
-      if (registrierung) setInterval(() => void registrierung.update(), 60 * 60 * 1000)
+      if (!registrierung) return
+      const pruefen = () => void registrierung.update().catch(() => undefined)
+      pruefen()
+      setInterval(pruefen, 60 * 60 * 1000)
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') pruefen()
+      })
     },
   })
 
