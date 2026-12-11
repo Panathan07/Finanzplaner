@@ -83,7 +83,9 @@ export function TabSeiten<T extends string>({ tabs, aktiv, setzen, aktualisieren
     const el = leiste.current
     if (!el) return
     let summe = 0
+    /** Nach einem Blättern: Nachschwung ignorieren, bis eine neue Geste beginnt */
     let gesperrt = false
+    let letzte = 0
     let ruhe: ReturnType<typeof setTimeout> | undefined
 
     const rad = (e: WheelEvent) => {
@@ -91,15 +93,29 @@ export function TabSeiten<T extends string>({ tabs, aktiv, setzen, aktualisieren
       if (document.body.classList.contains('blatt-offen')) return
       if (kannSelbstSeitlich(e.target, el, e.deltaX)) return
       e.preventDefault()
+      const staerke = Math.abs(e.deltaX)
       clearTimeout(ruhe)
-      ruhe = setTimeout(() => { gesperrt = false; summe = 0 }, 200)
-      if (gesperrt) return
+      ruhe = setTimeout(() => { gesperrt = false; summe = 0; letzte = 0 }, 120)
+
+      if (gesperrt) {
+        // Nachschwung wird immer schwächer – wird es wieder stärker (oder dreht die Richtung),
+        // hat eine neue Wischbewegung begonnen
+        const neueGeste = (staerke >= 6 && staerke > letzte * 1.3) || Math.sign(e.deltaX) !== Math.sign(summe)
+        letzte = staerke
+        if (!neueGeste) return
+        gesperrt = false
+        summe = 0
+      }
+      letzte = staerke
       summe += e.deltaX
       if (Math.abs(summe) < 30) return
       gesperrt = true
       const jetzt = tabs.indexOf(aktivRef.current)
       const naechster = tabs[jetzt + Math.sign(summe)]
-      if (naechster) setzen(naechster)
+      if (naechster) {
+        aktivRef.current = naechster // sofort, damit ein schnelles zweites Wischen vom neuen Tab aus zählt
+        setzen(naechster)
+      }
     }
     el.addEventListener('wheel', rad, { passive: false })
     return () => {
