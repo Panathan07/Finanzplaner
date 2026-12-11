@@ -15,7 +15,7 @@
   --oben: env(safe-area-inset-top);
   /* Abstand der Kopfleiste: unter der Statusleiste plus Luft für den Weichzeichner, den iOS unter die
      Statusleiste legt (nur wo es eine Statusleiste gibt – am Mac bleibt es 0) */
-  --oben-leiste: calc(var(--oben) + min(var(--oben), 14px));
+  --oben-leiste: calc(var(--oben) + min(var(--oben), 30px));
   --unten: env(safe-area-inset-bottom);
   font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', system-ui, sans-serif;
   -webkit-font-smoothing: antialiased;
