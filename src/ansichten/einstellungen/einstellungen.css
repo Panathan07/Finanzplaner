@@ -6,7 +6,6 @@
 
 .einst-kat-zeile {
   position: relative; padding-top: 6px; padding-bottom: 6px; background: var(--flaeche);
-  touch-action: pan-y;
 }
 .einst-kat-zeile.gezogen {
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18); border-radius: 10px; opacity: 0.96; cursor: grabbing;

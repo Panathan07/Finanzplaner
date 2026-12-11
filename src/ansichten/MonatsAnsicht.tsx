@@ -322,7 +322,6 @@ export function MonatsAnsicht() {
                       key={b.kennung}
                       gesperrt={auswahlModus}
                       onClick={() => (auswahlModus ? umschalten(b) : bearbeiten(b))}
-                      loeschen={() => void buchungenLoeschen([b.kennung])}
                       menue={[
                         { text: 'Bearbeiten', symbol: <Pencil size={16} />, ausfuehren: () => bearbeiten(b) },
                         { text: 'Auswählen', symbol: <CircleCheck size={16} />, ausfuehren: () => auswahlStarten(b) },

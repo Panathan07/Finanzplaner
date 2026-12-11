@@ -1,5 +1,6 @@
 /**
- * Listenzeile mit „Wischen zum Löschen“ (iPhone) und Kontextmenü (lange drücken / Rechtsklick),
+ * Listenzeile mit Kontextmenü (lange drücken / Rechtsklick) und optional „Wischen zum Löschen“
+ * (nur wo kein Tab-Wechsel per Wischen stört, z. B. in Blättern),
  * wie `.onDelete` und `.contextMenu` in SwiftUI.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -135,7 +136,7 @@ export function Wischzeile({ children, onClick, loeschen, menue, gesperrt = fals
       )}
       <button
         type="button"
-        className={`zeile zeile-knopf wisch-inhalt ${ziehtGerade ? '' : 'wisch-federn'}`}
+        className={`zeile zeile-knopf wisch-inhalt ${wischbar ? 'wisch-aktiv' : ''} ${ziehtGerade ? '' : 'wisch-federn'}`}
         style={{ transform: versatz ? `translateX(${versatz}px)` : undefined }}
         aria-label={beschriftung}
         onPointerDown={runter}

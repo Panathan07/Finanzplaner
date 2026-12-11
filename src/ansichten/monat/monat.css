@@ -103,9 +103,11 @@ button.zeile:disabled { cursor: default; }
 .zeile + .wisch-rahmen,
 .wisch-rahmen + .zeile { border-top: 0.5px solid var(--trenner); }
 .wisch-inhalt {
-  position: relative; background: var(--flaeche); touch-action: pan-y;
+  position: relative; background: var(--flaeche);
   -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
 }
+/* Nur Zeilen mit Wischen-zum-Löschen behalten waagerechte Gesten für sich; sonst wechseln sie den Tab */
+.wisch-aktiv { touch-action: pan-y; }
 .wisch-federn { transition: transform 0.25s cubic-bezier(0.2, 0.9, 0.3, 1); }
 .wisch-loeschen {
   position: absolute; top: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center;
