@@ -43,7 +43,8 @@ export function herunterladen(inhalt: Inhalt, name: string, typ = CSV_TYP): void
 
 /**
  * Teilen-Menü öffnen, wenn möglich – sonst herunterladen.
- * Abbrechen im Teilen-Menü ist kein Fehler; andere Fehler werden weitergereicht.
+ * Abbrechen im Teilen-Menü ist kein Fehler. Verweigert der Browser das Teilen
+ * (z. B. Chrome bei .xlsx/.ods: „Permission denied“), wird die Datei stattdessen heruntergeladen.
  */
 export async function weitergeben(inhalt: Inhalt, name: string, titel: string, typ = CSV_TYP): Promise<Weitergabe> {
   const f = datei(inhalt, name, typ)
@@ -53,7 +54,8 @@ export async function weitergeben(inhalt: Inhalt, name: string, titel: string, t
       return 'geteilt'
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') return 'abgebrochen'
-      throw e
+      // NotAllowedError, DataError, TypeError …: dann eben als Download
+      console.warn('Teilen nicht möglich, Datei wird heruntergeladen:', e)
     }
   }
   herunterladen(inhalt, name, typ)

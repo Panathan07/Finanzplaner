@@ -73,6 +73,7 @@ function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
       if (teilbar) {
         // Ohne Wartezeit: Das Teilen-Menü darf nur direkt nach dem Tippen geöffnet werden
         const ergebnis = await weitergeben(inhalt, name, 'Buchungen')
+        if (ergebnis === 'geladen') setMeldung(`Export gespeichert: ${name}`)
         if (ergebnis === 'geteilt' && perAirDrop) {
           setMeldung('Gesendet. Auf dem anderen Gerät liegt die Datei im Ordner „Downloads“ bzw. in „Dateien“ – dort in dieser App unter Daten › Importieren einlesen.')
         }
@@ -95,7 +96,7 @@ function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
     try {
       const { daten, name, typ } = tabellenDatei(aktuell.current, format)
       if (teilbar) {
-        await weitergeben(daten, name, 'Finanzplaner', typ)
+        if (await weitergeben(daten, name, 'Finanzplaner', typ) === 'geladen') setMeldung(`Tabelle gespeichert: ${name}`)
       } else {
         setLadeText('Tabelle wird erstellt …')
         await zeichnenLassen()
