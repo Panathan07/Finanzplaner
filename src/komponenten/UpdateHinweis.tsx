@@ -1,11 +1,12 @@
 import { useEffect, useRef } from 'react'
 import { useRegisterSW } from 'virtual:pwa-register/react'
 
-/** So lange nach dem Öffnen wird eine neue Version ohne Rückfrage geladen (noch nichts angefangen) */
-const SOFORT_MS = 6000
+/** Bis so lange nach dem Öffnen wird eine neue Version ohne Rückfrage geladen – solange noch nichts berührt wurde */
+const SOFORT_MS = 30_000
 
 /**
- * Neue Version auf GitHub Pages: kurz nach dem Öffnen sofort laden, sonst kleiner Hinweis unten.
+ * Neue Version auf GitHub Pages: direkt nach dem Öffnen (noch nichts berührt) sofort laden,
+ * sonst kleiner Hinweis unten.
  *
  * Auf dem iPhone (Web-App vom Home-Bildschirm) meldet der Service Worker den Wechsel nicht immer –
  * deshalb nach dem Umschalten spätestens nach kurzer Zeit selbst neu laden.
@@ -13,6 +14,7 @@ const SOFORT_MS = 6000
 export function UpdateHinweis() {
   const registrierungRef = useRef<ServiceWorkerRegistration | null>(null)
   const geoeffnet = useRef(performance.now())
+  const beruehrt = useRef(false)
   const {
     needRefresh: [neu, setNeu],
     updateServiceWorker,
@@ -27,6 +29,7 @@ export function UpdateHinweis() {
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') {
           geoeffnet.current = performance.now()
+          beruehrt.current = false
           pruefen()
         }
       })
@@ -43,9 +46,20 @@ export function UpdateHinweis() {
     setTimeout(neuLaden, 2500)
   }
 
-  // Gerade erst geöffnet → ohne Rückfrage auf die neue Version wechseln
+  // Erste Berührung merken: danach nicht mehr ungefragt neu laden
   useEffect(() => {
-    if (neu && performance.now() - geoeffnet.current < SOFORT_MS) aktualisieren()
+    const merken = () => { beruehrt.current = true }
+    window.addEventListener('pointerdown', merken, true)
+    window.addEventListener('keydown', merken, true)
+    return () => {
+      window.removeEventListener('pointerdown', merken, true)
+      window.removeEventListener('keydown', merken, true)
+    }
+  }, [])
+
+  // Gerade erst geöffnet und noch nichts angefangen → ohne Rückfrage auf die neue Version wechseln
+  useEffect(() => {
+    if (neu && !beruehrt.current && performance.now() - geoeffnet.current < SOFORT_MS) aktualisieren()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [neu])
 
