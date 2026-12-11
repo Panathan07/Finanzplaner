@@ -117,6 +117,9 @@ function Hauptbereich() {
 
   return (
     <div className="app einblenden">
+      {/* Deckende Fläche unter der Statusleiste: fest am Fenster, damit iOS sie als Kopf erkennt
+          und dort nichts weichzeichnet */}
+      <div className="statusleiste" aria-hidden />
       <TabSeiten
         tabs={TABS}
         aktiv={tab}

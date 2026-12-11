@@ -93,6 +93,8 @@ export function EinstellungenAnsicht() {
         </Zeile>
       </Sektion>
 
+      <p className="einst-stand">Version vom {__STAND__}</p>
+
       {formular && (
         <KategorieForm
           key={formular.kategorie?.id ?? `neu-${formular.typ}`}

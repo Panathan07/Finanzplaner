@@ -8,6 +8,8 @@ const base = process.env.BASE_PATH ?? '/'
 export default defineConfig({
   // Die Symboltabelle (alle Lucide-Symbole in einer Datei) ist absichtlich groß
   build: { chunkSizeWarningLimit: 1000 },
+  // Stand der Version (in den Einstellungen sichtbar – zeigt, ob das Update angekommen ist)
+  define: { __STAND__: JSON.stringify(new Date().toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'medium', timeStyle: 'short' })) },
   base,
   plugins: [
     react(),

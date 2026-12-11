@@ -108,6 +108,12 @@ body.blatt-offen .seiten, body.blatt-offen .seite { overflow: hidden; }
   to { opacity: 1; }
 }
 
+/* Fläche hinter der Statusleiste (iPhone): fest, deckend, über dem Inhalt */
+.statusleiste {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 15;
+  height: var(--oben); background: var(--hintergrund); pointer-events: none;
+}
+
 /* ---------- Kopf: Navigationsleiste (klebt oben) + großer Titel ---------- */
 
 .navleiste {
