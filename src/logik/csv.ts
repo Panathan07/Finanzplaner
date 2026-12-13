@@ -203,6 +203,12 @@ function zerlegen(text: string, trenner: string): string[][] {
   return zeilen
 }
 
+/** CSV-Text → Zeilen und Felder (Trenner wird erkannt, BOM entfernt) – auch für den Bank-Import */
+export function tabelleAusText(text: string): string[][] {
+  const sauber = text.startsWith('\uFEFF') ? text.slice(1) : text
+  return zerlegen(sauber, trennerErkennen(sauber))
+}
+
 function datumAus(jahr: number, monat: number, tag: number): Zeitpunkt | null {
   if (monat < 1 || monat > 12 || tag < 1) return null
   const d = new Date(jahr, monat - 1, tag)

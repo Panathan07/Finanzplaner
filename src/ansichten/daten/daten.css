@@ -54,3 +54,24 @@
 /* Lokale Sicherung: Liste */
 .sicherung-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; text-align: left; }
 .sicherung-unter { font-size: 13px; color: var(--text-zweit); }
+
+/* Bank-Import (Kontoauszug) */
+.bank-zeile { align-items: flex-start; gap: 12px; }
+.bank-aus .bank-mitte { opacity: 0.45; }
+.bank-haken { flex: none; width: 22px; height: 22px; margin: 2px 0 0; accent-color: var(--akzent); }
+.bank-mitte { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.bank-oben { display: flex; align-items: baseline; gap: 8px; }
+.bank-titel { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bank-betrag { flex: none; font-variant-numeric: tabular-nums; }
+.bank-plus { color: var(--gruen); }
+.bank-unter { font-size: 13px; color: var(--text-zweit); overflow-wrap: anywhere; }
+.bank-kategorie { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 2px; }
+.bank-kategorie select {
+  font-size: 14px; color: var(--akzent); background: none; border: none; padding: 2px 0; max-width: 60%; field-sizing: content;
+  -webkit-appearance: none; appearance: none; cursor: pointer;
+}
+.bank-kategorie .marke { margin-left: auto; }
+.bank-hinweis { font-size: 13px; color: var(--text-zweit); font-style: italic; }
+.marke.bank-sicher { color: var(--gruen); background: color-mix(in srgb, var(--gruen) 16%, transparent); }
+.marke.bank-wahrscheinlich { color: var(--akzent); background: color-mix(in srgb, var(--akzent) 14%, transparent); }
+.marke.bank-pruefen, .marke.bank-aehnlich { color: #c77700; background: color-mix(in srgb, #ff9500 18%, transparent); }

@@ -9,6 +9,9 @@ import { altdateiUebernehmen, planerAusfuehren } from '../daten/aktionen'
 import { sichern } from '../daten/sicherung'
 import { csvText, dateiName, fehlerText, gesamtLesen, textAusBytes, uebernehmen, type GesamtErgebnis } from '../logik/csv'
 import { tabellenDatei, type TabellenFormat } from '../logik/mappe'
+import { istSparkasseExport, sparkasseLesen } from '../logik/bank/sparkasse'
+import { bankUebernehmen, bankVorschau, type BankVorschau, type Posten } from '../logik/bank/zuordnen'
+import { BankImportAnsicht } from './daten/BankImportAnsicht'
 import { SyncAnsicht, zeitText } from './sync/SyncAnsicht'
 import { useSyncStatus } from '../sync/sync'
 import { BeispielAnsicht } from './daten/BeispielAnsicht'
@@ -46,6 +49,7 @@ function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
   const [ladeText, setLadeText] = useState<string | null>(null)
   const [meldung, setMeldung] = useState<string | null>(null)
   const [vorschau, setVorschau] = useState<GesamtErgebnis | null>(null)
+  const [bank, setBank] = useState<BankVorschau | null>(null)
   const [teilbar] = useState(dateienTeilbar)
   const importFeld = useRef<HTMLInputElement>(null)
   const altFeld = useRef<HTMLInputElement>(null)
@@ -118,6 +122,13 @@ function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
     await zeichnenLassen()
     try {
       const text = textAusBytes(new Uint8Array(await datei.arrayBuffer()))
+      // Kontoauszug der Sparkasse (CSV-CAMT / CSV-MT940) → eigene Vorschau
+      if (istSparkasseExport(text)) {
+        const v = bankVorschau(sparkasseLesen(text, Date.now()), aktuell.current)
+        if (v.posten.length === 0) setMeldung('Im Kontoauszug wurden keine gebuchten Euro-Umsätze gefunden.')
+        else setBank(v)
+        return
+      }
       const e = gesamtLesen(text, { kategorien: aktuell.current.kategorien })
       if (e.istLeer) {
         setMeldung('In der Datei wurden keine lesbaren Daten gefunden.' + fehlerText(e.fehlerhafteZeilen)
@@ -160,6 +171,27 @@ function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
       const zeilen = [u.meldung.slice(0, u.meldung.length - fehlerText(e.fehlerhafteZeilen).length)]
       if (eingetragen > 0) zeilen.push(`${eingetragen} fällige Buchung(en) aus Daueraufträgen eingetragen.`)
       setMeldung(zeilen.join('\n') + fehlerText(e.fehlerhafteZeilen))
+    } catch (err) {
+      setMeldung(`Import fehlgeschlagen: ${fehlerMeldung(err)}`)
+    } finally {
+      setLadeText(null)
+    }
+  }
+
+  async function bankAusfuehren(v: BankVorschau, posten: Posten[]) {
+    setBank(null)
+    setLadeText('Umsätze werden übernommen …')
+    await zeichnenLassen()
+    try {
+      const b = aktuell.current
+      await sichern('import', { bestand: b })
+      const u = bankUebernehmen(b, v, posten)
+      await bestandErsetzen({ ...b, buchungen: u.buchungen, kategorien: u.kategorien })
+      const zeilen = [`Aus dem Kontoauszug übernommen: ${u.neueBuchungen} Buchung(en).`]
+      if (u.neueKategorien > 0) zeilen.push(`${u.neueKategorien} neue Kategorie(n) angelegt.`)
+      const ausgelassen = posten.length - u.neueBuchungen
+      if (ausgelassen > 0) zeilen.push(`${ausgelassen} Umsatz/Umsätze nicht übernommen (schon vorhanden oder abgewählt).`)
+      setMeldung(zeilen.join('\n'))
     } catch (err) {
       setMeldung(`Import fehlgeschlagen: ${fehlerMeldung(err)}`)
     } finally {
@@ -215,7 +247,7 @@ function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
       {/* CSV für Excel / LibreOffice */}
       <Sektion
         titel="Tabelle (CSV)"
-        fuss="Der Export enthält alle Buchungen als Tabelle. Über „Teilen“ geht die Datei z. B. per AirDrop ans iPhone oder an den Mac – dort hier unter „Importieren“ einlesen. Der Import liest Buchungen – und aus älteren Exporten auch Kategorien und Daueraufträge. Die Tabelle wird an ihrer Kopfzeile erkannt."
+        fuss={'Der Export enthält alle Buchungen als Tabelle. Über „Teilen“ geht die Datei z. B. per AirDrop ans iPhone oder an den Mac – dort hier unter „Importieren“ einlesen. Der Import liest Buchungen – und aus älteren Exporten auch Kategorien und Daueraufträge. Die Tabelle wird an ihrer Kopfzeile erkannt.\nAuch Kontoauszüge der Sparkasse lassen sich importieren: im Online-Banking unter Umsätze › Export › „CSV-CAMT“ speichern und hier wählen. Kontonummern und Referenzen werden dabei weggelassen, die Kategorien automatisch vorgeschlagen.'}
       >
         <Zeile onClick={keineBuchungen ? undefined : () => void exportieren()}>
           <span className={`daten-aktion ${keineBuchungen ? 'daten-aus' : ''}`}><SquareArrowUp size={20} /> Buchungen exportieren</span>
@@ -308,6 +340,10 @@ function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
           ]}
           schliessen={() => setVorschau(null)}
         />
+      )}
+
+      {bank && (
+        <BankImportAnsicht vorschau={bank} schliessen={() => setBank(null)} uebernehmen={(p) => void bankAusfuehren(bank, p)} />
       )}
 
       <LadeAnzeige text={ladeText} />
