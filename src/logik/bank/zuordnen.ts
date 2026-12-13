@@ -168,6 +168,14 @@ const schluessel = (b: Pick<Buchung, 'datum' | 'typ' | 'betrag' | 'titel'>) =>
 
 const datumKurz = (t: Zeitpunkt) => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })
 
+/**
+ * Zeitfenster für die automatische Erkennung: ein halber Abstand des Dauerauftrags, höchstens ein halber Monat
+ * (15 Tage). Bei wöchentlichen Aufträgen bleibt es bei wenigen Tagen.
+ */
+function fenster(a: Pick<Dauerauftrag, 'intervall' | 'einheit'> | undefined): number {
+  return a ? Math.min(15 * TAG, spielraum(a)) : 5 * TAG
+}
+
 const euroKurz = (c: Cent) => `${(c / 100).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`
 
 /** Wörter ab 3 Buchstaben (normalisiert) */
@@ -202,6 +210,7 @@ export function bankVorschau(datei: BankDatei, bestand: Bestand, jetzt: Zeitpunk
   const ausAuftraegen = bestand.buchungen.filter((b) => b.dauerauftragID !== null)
   const vergeben = new Set<string>()
   const auftragName = new Map(bestand.auftraege.map((a) => [a.kennung, anzeigeTitel(a)]))
+  const auftraegeNach = new Map(bestand.auftraege.map((a) => [a.kennung, a]))
 
   const posten: Posten[] = datei.umsaetze
     .slice()
@@ -223,23 +232,23 @@ export function bankVorschau(datei: BankDatei, bestand: Bestand, jetzt: Zeitpunk
         return { nr, buchung, status: 'doppelt', sicherheit, aktiv: false, hinweis: 'Schon vorhanden', bezug: null, neuerAuftrag: null }
       }
 
-      // 2. Vom Dauerauftrag schon eingetragen: gleicher Typ und Betrag, höchstens ±5 Tage
-      const treffer = ausAuftraegen
-        .filter((b) => !vergeben.has(b.kennung) && b.typ === typ && b.betrag === buchung.betrag
-          && Math.abs(tagesAnfang(b.datum) - buchung.datum) <= 5 * TAG)
-        .sort((x, y) => Math.abs(x.datum - buchung.datum) - Math.abs(y.datum - buchung.datum))[0]
+      // 2. Vom Dauerauftrag schon eingetragen: gleicher Typ und Betrag, bis ±5 Tage –
+      //    oder bis zu einem halben Monat, wenn Name oder Kategorie zum Auftrag passen (Abbuchung ein paar Tage später)
+      const abstand = (b: Buchung) => Math.abs(tagesAnfang(b.datum) - buchung.datum)
+      const naheGenug = (b: Buchung) => abstand(b) <= 5 * TAG
+        || (abstand(b) <= fenster(auftraegeNach.get(b.dauerauftragID!)) && passtZumAuftrag(b, buchung, bestand.buchungen))
+      const naechster = (liste: Buchung[]) => liste.sort((x, y) => abstand(x) - abstand(y))[0]
+      const treffer = naechster(ausAuftraegen.filter((b) => !vergeben.has(b.kennung) && b.typ === typ && b.betrag === buchung.betrag && naheGenug(b)))
       if (treffer) {
         vergeben.add(treffer.kennung)
         const name = auftragName.get(treffer.dauerauftragID!) ?? anzeigeTitel(treffer)
         return { nr, buchung, status: 'dauerauftrag', sicherheit, aktiv: false, hinweis: `Gehört zum Dauerauftrag „${name}“`, bezug: null, neuerAuftrag: null }
       }
 
-      // 3. Passt zu einem Dauerauftrag, nur der Betrag ist anders (Preiserhöhung, neue Miete …)
-      const anders = ausAuftraegen
-        .filter((b) => !vergeben.has(b.kennung) && b.typ === typ && b.betrag !== buchung.betrag
-          && Math.abs(tagesAnfang(b.datum) - buchung.datum) <= 5 * TAG
-          && passtZumAuftrag(b, buchung, bestand.buchungen))
-        .sort((x, y) => Math.abs(x.datum - buchung.datum) - Math.abs(y.datum - buchung.datum))[0]
+      // 3. Passt zu einem Dauerauftrag, nur der Betrag ist anders (Preiserhöhung, neue Miete …) – gleiches Zeitfenster
+      const anders = naechster(ausAuftraegen.filter((b) => !vergeben.has(b.kennung) && b.typ === typ && b.betrag !== buchung.betrag
+        && abstand(b) <= Math.max(5 * TAG, fenster(auftraegeNach.get(b.dauerauftragID!)))
+        && passtZumAuftrag(b, buchung, bestand.buchungen)))
       const auftrag = anders && bestand.auftraege.find((a) => a.kennung === anders.dauerauftragID)
       if (anders && auftrag) {
         vergeben.add(anders.kennung)

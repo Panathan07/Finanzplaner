@@ -182,6 +182,22 @@ describe('Daueraufträge beim Bank-Import', () => {
     expect(bankVorschau(sparkasseLesen(CSV, jetzt), abo, jetzt).posten.find((p) => p.buchung.titel === 'Spotify')!.status).toBe('betrag')
   })
 
+  it('erkennt Abbuchungen bis zu einem halben Monat nach dem Termin, wenn Name oder Kategorie passen', () => {
+    const bestand = mitTerminen([auftrag('M', 'Miete', 85000, 'Miete', tag(20, 9))], tag(13, 12))
+    // Termin am 20.11., Bank bucht am 1.12. (11 Tage später) – gleicher Betrag
+    const v = bankVorschau(sparkasseLesen(CSV, jetzt), bestand, jetzt)
+    expect(v.posten.find((p) => p.buchung.titel === 'Hausverwaltung Nord')).toMatchObject({ status: 'dauerauftrag', aktiv: false })
+    // anderer Betrag: ebenfalls erkannt
+    const teurer = mitTerminen([auftrag('M', 'Miete', 83000, 'Miete', tag(20, 9))], tag(13, 12))
+    expect(bankVorschau(sparkasseLesen(CSV, jetzt), teurer, jetzt).posten.find((p) => p.buchung.titel === 'Hausverwaltung Nord')!.status).toBe('betrag')
+    // passt weder Name noch Kategorie: nur bis 5 Tage
+    const fremd = mitTerminen([auftrag('X', 'Sparplan', 85000, 'Sonstiges', tag(20, 9))], tag(13, 12))
+    expect(bankVorschau(sparkasseLesen(CSV, jetzt), fremd, jetzt).posten.find((p) => p.buchung.titel === 'Hausverwaltung Nord')!.status).toBe('neu')
+    // mehr als ein halber Monat: nicht erkannt
+    const weit = mitTerminen([auftrag('M', 'Miete', 85000, 'Miete', tag(14, 9))], tag(13, 12))
+    expect(bankVorschau(sparkasseLesen(CSV, jetzt), weit, jetzt).posten.find((p) => p.buchung.titel === 'Hausverwaltung Nord')!.status).toBe('neu')
+  })
+
   it('Anpassen lässt sich abwählen', () => {
     const bestand = mitTerminen([auftrag('M', 'Miete', 83000, 'Miete', tag(1, 10))], tag(13, 12))
     const v = bankVorschau(sparkasseLesen(CSV, jetzt), bestand, jetzt)
@@ -192,8 +208,8 @@ describe('Daueraufträge beim Bank-Import', () => {
   })
 
   it('ordnet von Hand einem Dauerauftrag mit passender Kategorie zu', () => {
-    // Strom-Abschlag als Dauerauftrag am 20. – zu weit weg für die automatische Erkennung
-    const bestand = mitTerminen([{ ...auftrag('S', 'Strom', 6000, 'Nebenkosten', tag(20, 10)) }], tag(13, 12))
+    // Strom-Abschlag alle 2 Monate am 20. – 17 Tage weg, zu weit für die automatische Erkennung
+    const bestand = mitTerminen([{ ...auftrag('S', 'Strom', 6000, 'Nebenkosten', tag(20, 8)), intervall: 2 }], tag(13, 12))
     const v = bankVorschau(sparkasseLesen(CSV, jetzt), bestand, jetzt)
     const strom = v.posten.find((p) => p.buchung.titel === 'Stadtwerke Musterstadt')!
     expect(strom.status).toBe('neu')
@@ -203,11 +219,11 @@ describe('Daueraufträge beim Bank-Import', () => {
     const posten = auftragZuordnen(v, v.posten, strom.nr, 'S')
     const z = posten.find((p) => p.nr === strom.nr)!
     expect(z.bezug).toMatchObject({ kennung: 'S', anpassen: true, automatisch: false })
-    expect(z.bezug!.ersetzt).not.toBeNull()   // Termin am 20.10. liegt im halben Monat
+    expect(z.bezug!.ersetzt).not.toBeNull()   // Termin am 20.10. liegt im halben Abstand (1 Monat)
     const u = bankUebernehmen(bestand, v, posten)
     const strombuchungen = u.buchungen.filter((b) => b.dauerauftragID === 'S')
-    expect(strombuchungen).toHaveLength(2)   // Termin am 20.11. ersetzt (näher als der 20.10.)
-    expect(strombuchungen.map((b) => [b.datum, b.betrag])).toEqual([[tag(20, 10), 6000], [tag(6, 11), 6200]])
+    expect(strombuchungen).toHaveLength(2)   // Termin am 20.10. ersetzt
+    expect(strombuchungen.map((b) => [b.datum, b.betrag])).toEqual([[tag(20, 8), 6000], [tag(6, 11), 6200]])
     expect(u.auftraege[0].betrag).toBe(6200)
     // Lösen geht auch
     expect(auftragZuordnen(v, posten, strom.nr, null).find((p) => p.nr === strom.nr)!.bezug).toBeNull()
