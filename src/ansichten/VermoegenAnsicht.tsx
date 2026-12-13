@@ -5,8 +5,9 @@ import { useDaten } from '../daten/DatenKontext'
 import { summe, type Konto, type KontoArt } from '../daten/modelle'
 import { euro } from '../logik/geld'
 import { monatsAnfang } from '../logik/datum'
+import { depotStand, dividenden, gespartNachZiel, kontowert, wertFunktion, wertVeraltet, type DepotDaten } from '../logik/depot'
 import {
-  ART_SYMBOL, ART_TITEL, ertraege, gesamtVerlauf, gespart, istSparkonto, kontoListe, kontoName, kontostand, sparquote,
+  ART_SYMBOL, ART_TITEL, ertraege, gesamtVerlauf, gespart, kontoListe, kontoName, sparquote,
   umwandeln, umwandelVorschlaege, type UmwandelVorschlag,
 } from '../logik/konten'
 import { Dialog } from '../komponenten/Dialog'
@@ -15,6 +16,7 @@ import { KategorieSymbol } from '../komponenten/KategorieSymbol'
 import { Kopf, Leer, Sektion } from '../komponenten/Liste'
 import { nachOben, useTab } from '../komponenten/TabSeiten'
 import { WertZeile } from './planung/Bausteine'
+import { DepotDetail } from './vermoegen/DepotDetail'
 import { KontoDetail } from './vermoegen/KontoDetail'
 import { KontoFormular } from './vermoegen/KontoFormular'
 import { VerlaufDiagramm } from './vermoegen/VerlaufDiagramm'
@@ -36,7 +38,9 @@ export function VermoegenAnsicht() {
 
   return (
     <>
-      {konto
+      {konto?.art === 'depot'
+        ? <DepotDetail depot={konto} zurueck={() => setOffen(null)} bearbeiten={() => setFormular({ konto })} />
+        : konto
         ? <KontoDetail konto={konto} zurueck={() => setOffen(null)} bearbeiten={() => setFormular({ konto })} />
         : <Uebersicht konten={konten} oeffnen={setOffen} formular={setFormular} />}
       {formular && (
@@ -63,12 +67,15 @@ function Uebersicht({ konten, oeffnen, formular }: {
 
   const aktiv = konten.filter((k) => !k.archiviert)
   const archiviert = konten.filter((k) => k.archiviert)
-  const mitStand = aktiv.filter((k) => k.startDatum !== null)
   const giro = konten.find((k) => k.art === 'giro')!
 
-  const gesamt = mitStand.reduce((s, k) => s + (kontostand(k, bestand.buchungen, jetzt) ?? 0), 0)
-  const vormonat = mitStand.reduce((s, k) => s + (kontostand(k, bestand.buchungen, monatsAnfang(jetzt) - 1) ?? 0), 0)
-  const verlauf = useMemo(() => gesamtVerlauf(konten, bestand.buchungen, 12, jetzt), [konten, bestand.buchungen])
+  // Depots zählen mit ihrem ungefähren Wert (letzter eingetragener Wert + seitdem eingezahlt)
+  const dd: DepotDaten = useMemo(() => ({ wertpapiere: bestand.wertpapiere, bewertungen: bestand.bewertungen }), [bestand.wertpapiere, bestand.bewertungen])
+  const wert = useMemo(() => wertFunktion(bestand.buchungen, dd), [bestand.buchungen, dd])
+  const mitStand = aktiv.filter((k) => wert(k, jetzt) !== null)
+  const gesamt = mitStand.reduce((s, k) => s + (wert(k, jetzt) ?? 0), 0)
+  const vormonat = mitStand.reduce((s, k) => s + (wert(k, monatsAnfang(jetzt) - 1) ?? 0), 0)
+  const verlauf = useMemo(() => gesamtVerlauf(konten, bestand.buchungen, 12, jetzt, wert), [konten, bestand.buchungen, wert])
 
   // Gespart im laufenden Jahr (Zinsen zählen nicht als gespart, sondern stehen extra)
   const jahrBuchungen = useMemo(() => {
@@ -77,9 +84,14 @@ function Uebersicht({ konten, oeffnen, formular }: {
   }, [bestand.buchungen, jahr])
   const gespartJahr = gespart(jahrBuchungen, bestand.konten)
   const quote = sparquote(gespartJahr, summe(jahrBuchungen, 'Einnahme'))
-  const zinsenJahr = aktiv.filter((k) => istSparkonto(k.art))
+  const zinsenJahr = aktiv.filter((k) => k.art === 'tagesgeld')
     .reduce((s, k) => s + ertraege(k.kennung, bestand.buchungen, new Date(jahr, 0, 1).getTime(), jetzt), 0)
-  const hatSparkonto = aktiv.some((k) => istSparkonto(k.art))
+  const hatSparkonto = aktiv.some((k) => k.art === 'tagesgeld')
+  const hatDepot = konten.some((k) => k.art === 'depot')
+  const ziele = useMemo(() => gespartNachZiel(jahrBuchungen, bestand.konten, dd), [jahrBuchungen, bestand.konten, dd])
+  const dividendenJahr = useMemo(() => dividenden(
+    bestand.buchungen, new Set((bestand.wertpapiere ?? []).map((w) => w.kennung)), new Date(jahr, 0, 1).getTime(), jetzt,
+  ), [bestand.buchungen, bestand.wertpapiere, jahr])
 
   const vorschlaege = useMemo(() => umwandelVorschlaege(bestand), [bestand])
 
@@ -128,16 +140,22 @@ function Uebersicht({ konten, oeffnen, formular }: {
         {aktiv.map((k) => <KontoZeile key={k.kennung} konto={k} oeffnen={() => oeffnen(k.kennung)} />)}
       </Sektion>
 
-      {(hatSparkonto || gespartJahr !== 0) && (
+      {(hatSparkonto || hatDepot || gespartJahr !== 0) && (
         <Sektion
           titel={`Gespart ${jahr}`}
-          fuss="Gespart = Umbuchungen vom Girokonto oder Bargeld auf Sparkonten, abzüglich Entnahmen. Die Sparquote ist der Anteil an deinen Einnahmen; Zinsen zählen nicht mit."
+          fuss={`Gespart = Umbuchungen vom Girokonto oder Bargeld auf Tagesgeld${hatDepot ? ' und Depots' : ''}, abzüglich Entnahmen${hatDepot ? ' und Verkäufen' : ''}. Die Sparquote ist der Anteil an deinen Einnahmen; Zinsen${hatDepot ? ' und Dividenden' : ''} zählen nicht mit.`}
         >
           <WertZeile titel={gespartJahr < 0 ? 'Entnommen' : 'Gespart'}>
             <span className={`fett ${gespartJahr > 0 ? 'akzent' : ''}`}>{euro(Math.abs(gespartJahr))}</span>
           </WertZeile>
+          {ziele.length > 1 && ziele.map((z) => (
+            <WertZeile key={z.kennung} titel={<span className="gespart-ziel"><span className="punkt" style={{ background: z.farbe }} />{z.name}</span>}>
+              <span className="zweit">{z.betrag < 0 ? '−' : ''}{euro(Math.abs(z.betrag))}</span>
+            </WertZeile>
+          ))}
           {quote !== null && gespartJahr > 0 && <WertZeile titel="Sparquote">{Math.round(quote * 100)} %</WertZeile>}
           {hatSparkonto && <WertZeile titel="Zinsen">{euro(zinsenJahr)}</WertZeile>}
+          {(hatDepot || dividendenJahr > 0) && <WertZeile titel="Dividenden">{euro(dividendenJahr)}</WertZeile>}
         </Sektion>
       )}
 
@@ -168,8 +186,6 @@ function Uebersicht({ konten, oeffnen, formular }: {
         </Sektion>
       )}
 
-      <p className="sektion-fuss vermoegen-hinweis">Depots für Aktien und ETFs folgen in einem späteren Schritt.</p>
-
       {umwandelnFrage && (
         <Dialog
           titel="In Umbuchungen umwandeln?"
@@ -184,21 +200,32 @@ function Uebersicht({ konten, oeffnen, formular }: {
 
 function KontoZeile({ konto, oeffnen }: { konto: Konto; oeffnen: () => void }) {
   const { bestand } = useDaten()
-  const stand = kontostand(konto, bestand.buchungen, Date.now())
+  const jetzt = Date.now()
+  const depot = konto.art === 'depot' ? depotStand(konto, bestand.buchungen, bestand, jetzt) : null
+  const stand = kontowert(konto, bestand.buchungen, bestand, jetzt)
   const unter = [ART_TITEL[konto.art]]
+  let hinweis: string | null = null
   if (konto.zinssatz !== null && konto.art === 'tagesgeld') unter.push(`${(konto.zinssatz / 100).toLocaleString('de-DE')} %`)
   if (konto.ziel && stand !== null) unter.push(`Ziel ${Math.min(100, Math.round((stand / konto.ziel.betrag) * 100))} %`)
+  if (depot && stand !== null) {
+    if (depot.neuesteBewertung !== null) unter.push(`Stand ${tagMonat(depot.neuesteBewertung)}`)
+    unter.push(`eingezahlt ${euro(depot.eingezahlt)}`)
+    if (wertVeraltet(depot, jetzt) && !konto.archiviert) hinweis = depot.neuesteBewertung === null ? 'Wert noch nicht eingetragen' : 'Wert aus dem Broker aktualisieren'
+  }
   return (
     <button className={`zeile zeile-knopf konto-zeile ${konto.archiviert ? 'blass' : ''}`} onClick={oeffnen}>
       <KategorieSymbol kategorie={{ symbol: ART_SYMBOL[konto.art], farbe: konto.farbe }} />
       <span className="wachsen konto-zeile-text">
         <span className="abschneiden">{konto.name}</span>
         <span className="klein zweit abschneiden">{unter.join(' · ')}</span>
+        {hinweis && <span className="klein orange abschneiden">{hinweis}</span>}
       </span>
       {stand === null
-        ? <span className="klein zweit">Stand fehlt</span>
-        : <span className={`zahl ${stand < 0 ? 'rot' : ''}`}>{euro(stand)}</span>}
+        ? <span className="klein zweit">{konto.art === 'depot' ? 'leer' : 'Stand fehlt'}</span>
+        : <span className={`zahl ${stand < 0 ? 'rot' : ''}`}>{depot ? '≈ ' : ''}{euro(stand)}</span>}
       <ChevronRight size={18} className="zweit" />
     </button>
   )
 }
+
+const tagMonat = (t: number) => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) + '.'

@@ -9,6 +9,7 @@ import { GIROKONTO, istUmbuchung, summe, type Buchung, type Dauerauftrag, type V
 import { euro, type Cent } from '../logik/geld'
 import { gleicherMonat, monatsAnfang, monatsEnde, plusMonate } from '../logik/datum'
 import { geplanteTermine } from '../logik/planer'
+import { gespartNachKonto, gespartNachZiel } from '../logik/depot'
 import { gespart, kontoListe, kontostand, sparquote, wirkung } from '../logik/konten'
 import { Dialog } from '../komponenten/Dialog'
 import { findeKategorie, Symbol } from '../komponenten/KategorieSymbol'
@@ -249,6 +250,8 @@ export function MonatsAnsicht() {
   const giroPrognose = giroHeute === null ? null
     : giroHeute + geplant.reduce((s, t) => s + wirkung(t.auftrag, GIROKONTO), 0)
   const gespartBetrag = gespart(buchungen, bestand.konten)
+  // Aufteilung „Tagesgeld 200 € · Depot 150 €“, sobald es mehr als ein Ziel gibt
+  const aufteilung = gespartNachKonto(gespartNachZiel(buchungen, bestand.konten, bestand), bestand.konten)
 
   const animation = richtung > 0 ? 'monat-von-rechts' : richtung < 0 ? 'monat-von-links' : ''
 
@@ -270,7 +273,7 @@ export function MonatsAnsicht() {
           <button className="kopf-knopf" aria-label="Nächster Monat" onClick={() => wechsle(1)}><ChevronRight size={22} /></button>
         </div>
         <div className="zeile">
-          <ZusammenfassungKarte einnahmen={einnahmen} ausgabenListe={ausgabenListe} gespart={gespartBetrag} />
+          <ZusammenfassungKarte einnahmen={einnahmen} ausgabenListe={ausgabenListe} gespart={gespartBetrag} aufteilung={aufteilung} />
         </div>
       </Sektion>
       </div>
@@ -393,7 +396,9 @@ export function MonatsAnsicht() {
 }
 
 /** Zusammenfassung oben: Ringdiagramm der Ausgaben links, Zahlen rechts. */
-function ZusammenfassungKarte({ einnahmen, ausgabenListe, gespart: gespartBetrag }: { einnahmen: Cent; ausgabenListe: Buchung[]; gespart: Cent }) {
+function ZusammenfassungKarte({ einnahmen, ausgabenListe, gespart: gespartBetrag, aufteilung }: {
+  einnahmen: Cent; ausgabenListe: Buchung[]; gespart: Cent; aufteilung: { kennung: string; name: string; betrag: Cent }[]
+}) {
   const ausgaben = ausgabenListe.reduce((s, b) => s + b.betrag, 0)
   const saldoWert = einnahmen - ausgaben
   const quote = sparquote(gespartBetrag, einnahmen)
@@ -416,6 +421,11 @@ function ZusammenfassungKarte({ einnahmen, ausgabenListe, gespart: gespartBetrag
               {euro(Math.abs(gespartBetrag))}
               {quote !== null && gespartBetrag > 0 && <span className="klein zweit sparquote"> · {Math.round(quote * 100)} %</span>}
             </span>
+          </div>
+        )}
+        {gespartBetrag !== 0 && aufteilung.length > 1 && (
+          <div className="klein zweit gespart-aufteilung">
+            {aufteilung.map((a) => `${a.name} ${a.betrag < 0 ? '−' : ''}${euro(Math.abs(a.betrag))}`).join(' · ')}
           </div>
         )}
         <hr className="trennlinie" />

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { GIROKONTO, UMBUCHUNG, type Bewertung, type Buchung, type Konto, type Wertpapier } from '../daten/modelle'
 import {
-  bewertungSetzen, depotStand, eingezahlt, fifo, gespartNachZiel, isinGueltig, kontowert, stueckAusText, stueckText,
+  bewertungSetzen, depotStand, eingezahlt, fifo, gespartNachKonto, gespartNachZiel, wertVeraltet, isinGueltig, kontowert, stueckAusText, stueckText,
   wertpapierWert, zurueckJeJahr,
 } from './depot'
 import { gesamtVerlauf, mitStand, neuesKonto } from './konten'
@@ -132,6 +132,16 @@ describe('Zurück und Gespart', () => {
     const b = [umbuchungTg, wp(tag(2, 11), 15_000, 'W'), wp(tag(3, 11), 5_000, 'A'), wp(tag(4, 11), 1_000, null), wp(tag(5, 11), -2_000, 'A')]
     const z = gespartNachZiel(b, [giro, tg, depot], { wertpapiere: [world, apple] })
     expect(z.map((x) => [x.name, x.betrag])).toEqual([['Tagesgeld', 20_000], ['MSCI World', 15_000], ['Apple', 3_000], ['S Broker (ohne Zuordnung)', 1_000]])
+    // Im Monat kurz je Konto: Depot zusammengefasst
+    expect(gespartNachKonto(z, [giro, tg, depot]).map((x) => [x.name, x.betrag])).toEqual([['Tagesgeld', 20_000], ['S Broker', 19_000]])
+  })
+
+  it('Erinnerung, wenn der Wert alt ist oder fehlt', () => {
+    const s = (neueste: number | null, eingezahlt = 1_000) => ({ wert: 0, eingezahlt, stand: neueste, neuesteBewertung: neueste, ohneZuordnung: 0 })
+    expect(wertVeraltet(s(null), tag(1, 11))).toBe(true)
+    expect(wertVeraltet(s(null, 0), tag(1, 11))).toBe(false)
+    expect(wertVeraltet(s(tag(1, 10)), tag(1, 11))).toBe(false)
+    expect(wertVeraltet(s(tag(1, 8)), tag(1, 11))).toBe(true)
   })
 })
 

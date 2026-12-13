@@ -5,7 +5,8 @@
 import { useState } from 'react'
 import { useDaten } from '../../daten/DatenKontext'
 import { buchungsTypen, FALLBACK, GIROKONTO, istUmbuchung, kontoVon, neueKennung, UMBUCHUNG, type BuchungsTyp, type Dauerauftrag, type Einheit, type EndeArt } from '../../daten/modelle'
-import { kontoListe } from '../../logik/konten'
+import { wertpapiereVon } from '../../logik/depot'
+import { artVon, kontoListe } from '../../logik/konten'
 import { betragBereinigen, betragFuerFeld } from '../../logik/betrag'
 import { ausIsoTag, isoTag, plusJahre, tagesAnfang } from '../../logik/datum'
 import { centAusText } from '../../logik/geld'
@@ -27,12 +28,16 @@ export interface DauerauftragFormularProps {
   auftrag: Dauerauftrag | null
   offen: boolean
   schliessen: () => void
+  /** Vorbelegung für einen neuen Auftrag, z. B. Sparplan aus dem Depot */
+  vorlage?: AuftragVorlage
 }
 
-export function DauerauftragFormular({ auftrag, offen, schliessen }: DauerauftragFormularProps) {
+export type AuftragVorlage = Partial<Pick<Dauerauftrag, 'titel' | 'konto' | 'gegenkonto' | 'wertpapier'>>
+
+export function DauerauftragFormular({ auftrag, offen, schliessen, vorlage }: DauerauftragFormularProps) {
   if (!offen) return null
   // Neu aufbauen, sobald es um einen anderen Auftrag geht – so startet der Zustand immer frisch
-  return <Formular key={auftrag?.kennung ?? 'neu'} auftrag={auftrag} schliessen={schliessen} />
+  return <Formular key={auftrag?.kennung ?? 'neu'} auftrag={auftrag} schliessen={schliessen} vorlage={auftrag ? undefined : vorlage} />
 }
 
 const EINHEITEN: Einheit[] = ['tage', 'wochen', 'monate', 'jahre']
@@ -41,13 +46,13 @@ const ENDE_ARTEN: EndeArt[] = ['nie', 'datum', 'anzahl']
 const langesDatum = (t: number) =>
   new Date(t).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 
-function Formular({ auftrag, schliessen }: { auftrag: Dauerauftrag | null; schliessen: () => void }) {
+function Formular({ auftrag, schliessen, vorlage: fuellung }: { auftrag: Dauerauftrag | null; schliessen: () => void; vorlage?: AuftragVorlage }) {
   const { bestand, auftraegeSichern, auftraegeLoeschen, buchungenSichern, buchungenLoeschen } = useDaten()
   const kategorien = bestand.kategorien
 
   const [typ, setTyp] = useState<BuchungsTyp>(auftrag?.typ ?? 'Ausgabe')
   const [betragText, setBetragText] = useState(auftrag ? betragFuerFeld(auftrag.betrag) : '')
-  const [titel, setTitel] = useState(auftrag?.titel ?? '')
+  const [titel, setTitel] = useState(auftrag?.titel ?? fuellung?.titel ?? '')
   const [kategorie, setKategorie] = useState(
     () => auftrag?.kategorie ?? listeFuer(kategorien, 'Ausgabe')[0]?.name ?? FALLBACK,
   )
@@ -55,19 +60,27 @@ function Formular({ auftrag, schliessen }: { auftrag: Dauerauftrag | null; schli
   // Konten: Sparrate als Umbuchung (z. B. Giro → Tagesgeld) oder Konto des Auftrags
   const konten = kontoListe(bestand.konten).filter((k) => !k.archiviert || k.kennung === auftrag?.konto || k.kennung === auftrag?.gegenkonto)
   const mehrereKonten = konten.length > 1
-  const [umbuchung, setUmbuchung] = useState(auftrag ? istUmbuchung(auftrag) : false)
-  const [konto, setKonto] = useState(auftrag ? kontoVon(auftrag) : GIROKONTO)
+  const [umbuchung, setUmbuchung] = useState(auftrag ? istUmbuchung(auftrag) : !!fuellung?.gegenkonto)
+  const [konto, setKonto] = useState(auftrag ? kontoVon(auftrag) : fuellung?.konto ?? GIROKONTO)
   const [gegenkonto, setGegenkonto] = useState(
-    auftrag?.gegenkonto ?? konten.find((k) => k.art === 'tagesgeld')?.kennung ?? konten.find((k) => k.kennung !== GIROKONTO)?.kennung ?? GIROKONTO,
+    auftrag?.gegenkonto ?? fuellung?.gegenkonto ?? konten.find((k) => k.art === 'tagesgeld')?.kennung ?? konten.find((k) => k.kennung !== GIROKONTO)?.kennung ?? GIROKONTO,
   )
   type Art = BuchungsTyp | 'Umbuchung'
   const arten: Art[] = mehrereKonten || umbuchung ? [...buchungsTypen, 'Umbuchung'] : buchungsTypen
   const umbuchungUngueltig = umbuchung && konto === gegenkonto
+  // Sparplan: Umbuchung auf (oder von) einem Depot – optional mit Wertpapier
+  const [wertpapier, setWertpapier] = useState<string | null>(auftrag?.wertpapier ?? fuellung?.wertpapier ?? null)
+  const depot = !umbuchung ? null
+    : artVon(gegenkonto, bestand.konten) === 'depot' ? gegenkonto
+    : artVon(konto, bestand.konten) === 'depot' ? konto : null
+  const papiere = depot ? wertpapiereVon(depot, bestand).filter((w) => !w.archiviert || w.kennung === wertpapier) : []
+  const papier = papiere.some((w) => w.kennung === wertpapier) ? wertpapier : null
   const kontoFelder = {
     typ: umbuchung ? 'Ausgabe' as const : typ,
     kategorie: umbuchung ? UMBUCHUNG : kategorie,
     konto: konto === GIROKONTO ? null : konto,
     gegenkonto: umbuchung ? gegenkonto : null,
+    wertpapier: papier,
   }
 
   const [vorlage, setVorlage] = useState<RhythmusVorlage>(
@@ -200,7 +213,7 @@ function Formular({ auftrag, schliessen }: { auftrag: Dauerauftrag | null; schli
           <input
             className="eingabe"
             aria-label="Bezeichnung"
-            placeholder={umbuchung ? 'z. B. Sparrate' : 'z. B. Miete, Netflix, Gehalt'}
+            placeholder={umbuchung ? (depot ? 'z. B. Sparplan ETF' : 'z. B. Sparrate') : 'z. B. Miete, Netflix, Gehalt'}
             value={titel}
             onChange={(e) => setTitel(e.target.value)}
           />
@@ -217,6 +230,14 @@ function Formular({ auftrag, schliessen }: { auftrag: Dauerauftrag | null; schli
                 {konten.map((k) => <option key={k.kennung} value={k.kennung}>{k.name}</option>)}
               </select>
             </Feld>
+            {papiere.length > 0 && (
+              <Feld titel="Wertpapier">
+                <select value={papier ?? ''} aria-label="Wertpapier" onChange={(e) => setWertpapier(e.target.value || null)}>
+                  <option value="">Ohne Zuordnung</option>
+                  {papiere.map((w) => <option key={w.kennung} value={w.kennung}>{w.name}</option>)}
+                </select>
+              </Feld>
+            )}
             {umbuchungUngueltig && <div className="zeile klein rot">Bitte zwei verschiedene Konten wählen.</div>}
           </>
         ) : (

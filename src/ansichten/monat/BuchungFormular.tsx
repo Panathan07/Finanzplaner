@@ -6,7 +6,8 @@ import {
   anzeigeTitel, buchungsTypen, GIROKONTO, istUmbuchung, kontoVon, neueKennung, UMBUCHUNG, type Buchung, type BuchungsTyp,
   type Dauerauftrag, type Einheit, type EndeArt, type Vorlage, type Zeitpunkt,
 } from '../../daten/modelle'
-import { kontoListe } from '../../logik/konten'
+import { stueckAusText, stueckText } from '../../logik/depot'
+import { artVon, kontoListe } from '../../logik/konten'
 import { betragBereinigen, betragFuerFeld } from '../../logik/betrag'
 import { ausIsoTag, isoTag, plusJahre, tagesAnfang } from '../../logik/datum'
 import { centAusText, euro } from '../../logik/geld'
@@ -75,6 +76,25 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
   const [notiz, setNotiz] = useState(buchung?.notiz ?? vorlage?.notiz ?? '')
   const [wiederkehrend, setWiederkehrend] = useState(buchung?.wiederkehrend ?? vorlage?.wiederkehrend ?? false)
   const [gewaehlteVorlage, setGewaehlteVorlage] = useState<string | null>(vorlage?.kennung ?? null)
+
+  // Depot: Kauf/Verkauf (Umbuchung mit einem Depot) oder Dividende – Wertpapier, Stück und Gewinn sind optional
+  const [wertpapier, setWertpapier] = useState<string | null>(buchung?.wertpapier ?? null)
+  const startStueck = buchung?.stueck ? stueckText(buchung.stueck) : ''
+  const [stueckFeld, setStueckFeld] = useState(startStueck)
+  const [gewinnText, setGewinnText] = useState(buchung?.gewinn != null ? betragFuerFeld(Math.abs(buchung.gewinn)) : '')
+  const [verlust, setVerlust] = useState((buchung?.gewinn ?? 0) < 0)
+  const depot = !umbuchung ? null
+    : artVon(gegenkonto, bestand.konten) === 'depot' ? gegenkonto
+    : artVon(konto, bestand.konten) === 'depot' ? konto : null
+  const verkauf = depot !== null && depot === konto
+  const dividende = !umbuchung && typ === 'Einnahme' && kategorie === 'Zinsen & Dividenden'
+  const papiere = (bestand.wertpapiere ?? []).filter((w) =>
+    (depot ? w.depot === depot : dividende) && (!w.archiviert || w.kennung === wertpapier))
+  const papier = papiere.some((w) => w.kennung === wertpapier) ? wertpapier : null
+  const stueck = depot && papier && stueckFeld.trim() !== '' ? stueckAusText(stueckFeld) : null
+  const stueckFalsch = depot !== null && papier !== null && stueckFeld.trim() !== '' && stueck === null
+  const gewinnBetrag = verkauf && gewinnText.trim() !== '' ? (gewinnText.trim().match(/^0+(,0*)?$/) ? 0 : centAusText(gewinnText)) : null
+  const gewinnFalsch = verkauf && gewinnText.trim() !== '' && gewinnBetrag === null
 
   // Wiederholung → legt beim Sichern einen Dauerauftrag an
   const [wiederholung, setWiederholung] = useState<RhythmusVorlage>('nie')
@@ -198,7 +218,18 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
 
   // MARK: Sichern / Löschen
 
-  const umbuchungUngueltig = umbuchung && konto === gegenkonto
+  const umbuchungUngueltig = (umbuchung && konto === gegenkonto) || stueckFalsch || gewinnFalsch
+
+  /** Depot-Felder: nur gesetzt, wenn sie zutreffen – bei einer bearbeiteten Buchung werden alte Werte gelöscht */
+  const depotFelder = (): Partial<Buchung> => {
+    const f: Partial<Buchung> = {}
+    const gewinn = gewinnBetrag === null ? null : verlust ? -gewinnBetrag : gewinnBetrag
+    if (papier !== null || buchung?.wertpapier != null) f.wertpapier = papier
+    if (stueck !== null || buchung?.stueck != null) f.stueck = stueck
+    if (buchung?.stueckGeschaetzt) f.stueckGeschaetzt = stueck !== null && stueckFeld === startStueck
+    if (gewinn !== null || buchung?.gewinn != null) f.gewinn = gewinn
+    return f
+  }
 
   const speichernAusfuehren = async () => {
     if (betrag === null || umbuchungUngueltig) return
@@ -211,15 +242,15 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
       gegenkonto: umbuchung ? gegenkonto : null,
     }
     let gespeichert: Buchung = buchung
-      ? { ...buchung, ...felder, betrag, titel: sauberTitel, datum, notiz, wiederkehrend }
-      : { kennung: neueKennung(), titel: sauberTitel, betrag, datum, ...felder, notiz, wiederkehrend, dauerauftragID: null }
+      ? { ...buchung, ...felder, ...depotFelder(), betrag, titel: sauberTitel, datum, notiz, wiederkehrend }
+      : { kennung: neueKennung(), titel: sauberTitel, betrag, datum, ...felder, ...depotFelder(), notiz, wiederkehrend, dauerauftragID: null }
     const weitere: Buchung[] = []
 
     // Wiederholung gewählt → Dauerauftrag anlegen; diese Buchung ist der erste Termin
     if (wiederholung !== 'nie' && !gehoertZuDauerauftrag) {
       const start = tagesAnfang(datum)
       const auftrag: Dauerauftrag = {
-        kennung: neueKennung(), titel: sauberTitel, betrag, ...felder, notiz,
+        kennung: neueKennung(), titel: sauberTitel, betrag, ...felder, ...(depot && papier ? { wertpapier: papier } : {}), notiz,
         start, intervall, einheit, endeArt, ende, anzahl, pausiert: false, gebuchtBis: start, erstelltAm: Date.now(),
       }
       gespeichert = { ...gespeichert, dauerauftragID: auftrag.kennung, wiederkehrend: false }
@@ -323,7 +354,10 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
       </Sektion>
 
       <Sektion
-        fuss={umbuchungUngueltig ? <span className="rot einblenden-kurz">Bitte zwei verschiedene Konten wählen.</span>
+        fuss={umbuchung && konto === gegenkonto ? <span className="rot einblenden-kurz">Bitte zwei verschiedene Konten wählen.</span>
+          : stueckFalsch || gewinnFalsch ? <span className="rot einblenden-kurz">Bitte eine gültige Zahl eingeben.</span>
+          : depot ? `${verkauf ? 'Ein Verkauf' : 'Ein Kauf'} ist eine Umbuchung ${verkauf ? 'vom Depot aufs Girokonto' : 'vom Girokonto ins Depot'} – keine Ausgabe, sondern Teil von „Gespart“. Stück${verkauf ? ' und Gewinn' : ''} stehen in der Abrechnung des Brokers; beides ist optional.`
+          : dividende && papiere.length > 0 ? 'Mit Wertpapier zählt die Dividende auf der Depot-Seite unter „Zurück aus dem Depot“.'
           : umbuchung ? 'Umbuchungen zwischen eigenen Konten zählen nicht als Einnahme oder Ausgabe – aufs Tagesgeld zählen sie als „Gespart“.'
           : vorschlagGrund && kategorie === automatischGesetzt ? (
           <span className="mit-symbol einblenden-kurz">
@@ -344,10 +378,33 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
                 {konten.map((k) => <option key={k.kennung} value={k.kennung}>{k.name}</option>)}
               </select>
             </Feld>
+            {papiere.length > 0 && <WertpapierWahl papiere={papiere} wert={papier} setzen={setWertpapier} />}
+            {depot && papier && (
+              <Feld titel="Stück">
+                <input className="zahl feld-zahl" inputMode="decimal" placeholder="optional" aria-label="Stück"
+                  value={stueckFeld} onChange={(e) => setStueckFeld(e.target.value.replace(/[^0-9,.]/g, ''))} />
+              </Feld>
+            )}
+            {verkauf && (
+              <Feld titel={
+                <select className="feld-titel-wahl" value={verlust ? 'v' : 'g'} aria-label="Gewinn oder Verlust" onChange={(e) => setVerlust(e.target.value === 'v')}>
+                  <option value="g">Gewinn laut Abrechnung</option>
+                  <option value="v">Verlust laut Abrechnung</option>
+                </select>
+              }>
+                <span className="konto-betrag">
+                  {verlust && gewinnText !== '' && <span className="rot">−</span>}
+                  <input className="zahl feld-zahl" inputMode="decimal" placeholder="optional" aria-label="Gewinn laut Abrechnung"
+                    value={gewinnText} onChange={(e) => setGewinnText(betragBereinigen(e.target.value))} />
+                  {gewinnText !== '' && <span className="zweit">€</span>}
+                </span>
+              </Feld>
+            )}
           </>
         ) : (
           <>
             <KategorieAuswahl typ={typ} kategorie={kategorie} setzen={kategorieWaehlen} />
+            {dividende && papiere.length > 0 && <WertpapierWahl papiere={papiere} wert={papier} setzen={setWertpapier} leer="Keins" />}
             {mehrereKonten && (
               <Feld titel="Konto">
                 <select value={konto} aria-label="Konto" onChange={(e) => setKonto(e.target.value)}>
@@ -479,5 +536,21 @@ function Stepper({ wert, setzen, min, max }: { wert: number; setzen: (n: number)
       <button type="button" aria-label="Weniger" disabled={wert <= min} onClick={() => setzen(Math.max(min, wert - 1))}><Minus size={16} /></button>
       <button type="button" aria-label="Mehr" disabled={wert >= max} onClick={() => setzen(Math.min(max, wert + 1))}><Plus size={16} /></button>
     </span>
+  )
+}
+
+function WertpapierWahl({ papiere, wert, setzen, leer = 'Ohne Zuordnung' }: {
+  papiere: { kennung: string; name: string }[]
+  wert: string | null
+  setzen: (w: string | null) => void
+  leer?: string
+}) {
+  return (
+    <Feld titel="Wertpapier">
+      <select value={wert ?? ''} aria-label="Wertpapier" onChange={(e) => setzen(e.target.value || null)}>
+        <option value="">{leer}</option>
+        {papiere.map((w) => <option key={w.kennung} value={w.kennung}>{w.name}</option>)}
+      </select>
+    </Feld>
   )
 }

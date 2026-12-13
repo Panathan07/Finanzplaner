@@ -179,3 +179,8 @@ button.zeile:disabled { cursor: default; }
 
 /* Monatszusammenfassung: seitlich wischen wechselt den Monat (nicht den Tab) */
 .monat-wischbereich { touch-action: pan-y; }
+
+/* Depot-Felder im Buchungsformular */
+.feld-zahl { border: 0; outline: 0; background: transparent; padding: 0; font-size: 17px; text-align: right; color: var(--text); width: 7em; }
+.feld-titel-wahl { border: 0; background: transparent; font: inherit; color: var(--text); padding: 0; }
+.gespart-aufteilung { margin-top: -6px; text-align: right; }

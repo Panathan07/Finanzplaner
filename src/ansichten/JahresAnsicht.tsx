@@ -6,7 +6,8 @@ import { useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { useDaten } from '../daten/DatenKontext'
 import { euro } from '../logik/geld'
-import { ertraege, kontoListe, kontostand, sparquote } from '../logik/konten'
+import { dividenden, gespartNachZiel, kontowert, zurueckJeJahr } from '../logik/depot'
+import { ertraege, kontoListe, sparquote } from '../logik/konten'
 import { Kopf, Sektion } from '../komponenten/Liste'
 import { EIGENES_WISCHEN, useSeitlichWischen } from '../komponenten/seitlichWischen'
 import { JahresDiagramm } from './jahr/JahresDiagramm'
@@ -26,14 +27,33 @@ export function JahresAnsicht() {
   const quote = sparquote(summeGespart, summeEin)
   // Stände der Konten am Jahresende (bzw. heute im laufenden Jahr) und Zinsen im Jahr
   const jahresEnde = Math.min(Date.now(), new Date(jahr, 11, 31, 23, 59, 59).getTime())
+  const jahresAnfang = new Date(jahr, 0, 1).getTime()
   const kontenStand = kontoListe(bestand.konten)
-    .filter((k) => k.startDatum !== null && !k.archiviert)
+    .filter((k) => !k.archiviert)
     .map((k) => ({
       konto: k,
-      stand: kontostand(k, bestand.buchungen, jahresEnde)!,
-      ertrag: k.art === 'tagesgeld' || k.art === 'depot'
-        ? ertraege(k.kennung, bestand.buchungen, new Date(jahr, 0, 1).getTime(), jahresEnde) : 0,
+      stand: kontowert(k, bestand.buchungen, bestand, jahresEnde),
+      ertrag: k.art === 'tagesgeld' ? ertraege(k.kennung, bestand.buchungen, jahresAnfang, jahresEnde) : 0,
     }))
+    .filter((e): e is typeof e & { stand: number } => e.stand !== null)
+
+  // Depot: wohin das Gesparte ging (je Tagesgeld bzw. Wertpapier) und was zurückkam
+  const ziele = useMemo(() => {
+    const bis = new Date(jahr + 1, 0, 1).getTime()
+    return gespartNachZiel(bestand.buchungen.filter((b) => b.datum >= new Date(jahr, 0, 1).getTime() && b.datum < bis), bestand.konten, bestand)
+  }, [bestand, jahr])
+  const depots = useMemo(() => bestand.konten.filter((k) => k.art === 'depot'), [bestand.konten])
+  const zurueck = useMemo(() => {
+    const z = { verkaeufe: 0, dividenden: 0, gewinn: 0 }
+    for (const d of depots) {
+      const j = zurueckJeJahr(d.kennung, bestand.buchungen, bestand).find((x) => x.jahr === jahr)
+      if (j) { z.verkaeufe += j.verkaeufe; z.gewinn += j.gewinn }
+    }
+    // Dividenden aller Wertpapiere (auch ohne Depot-Zuordnung des Kontos)
+    z.dividenden = dividenden(bestand.buchungen, new Set((bestand.wertpapiere ?? []).map((w) => w.kennung)),
+      new Date(jahr, 0, 1).getTime(), new Date(jahr + 1, 0, 1).getTime() - 1)
+    return z
+  }, [bestand, jahr, depots])
   const imJahr = new Date(jahr, 0, 1).getTime() <= Date.now()
   const mitDaten = werte.filter((w) => w.anzahl > 0)
 
@@ -100,9 +120,41 @@ export function JahresAnsicht() {
                   {konto.name}
                   {ertrag > 0 && <span className="klein zweit"> · Zinsen {euro(ertrag)}</span>}
                 </span>
-                <span className={`feld-wert zahl ${stand < 0 ? 'rot' : ''}`}>{euro(stand)}</span>
+                <span className={`feld-wert zahl ${stand < 0 ? 'rot' : ''}`}>{konto.art === 'depot' ? '≈ ' : ''}{euro(stand)}</span>
               </div>
             ))}
+          </Sektion>
+        )}
+
+        {ziele.length > 0 && (depots.length > 0 || ziele.length > 1) && (
+          <Sektion titel={`Gespart und angelegt ${jahr}`} fuss="Umbuchungen vom Girokonto oder Bargeld, abzüglich Entnahmen und Verkäufen – je Sparkonto bzw. Wertpapier.">
+            {ziele.map((z) => (
+              <div className="zeile feld" key={z.kennung}>
+                <span className="feld-titel gespart-ziel-jahr"><span className="punkt" style={{ background: z.farbe }} />{z.name}</span>
+                <span className="feld-wert zahl">{z.betrag < 0 ? '−' : ''}{euro(Math.abs(z.betrag))}</span>
+              </div>
+            ))}
+            <div className="zeile feld">
+              <span className="feld-titel fett">Summe</span>
+              <span className="feld-wert zahl fett">{euro(ziele.reduce((s, z) => s + z.betrag, 0))}</span>
+            </div>
+          </Sektion>
+        )}
+
+        {(zurueck.verkaeufe > 0 || zurueck.dividenden > 0) && (
+          <Sektion titel={`Zurück aus dem Depot ${jahr}`}>
+            {zurueck.verkaeufe > 0 && (
+              <div className="zeile feld"><span className="feld-titel">Verkäufe</span><span className="feld-wert zahl">{euro(zurueck.verkaeufe)}</span></div>
+            )}
+            {zurueck.gewinn !== 0 && (
+              <div className="zeile feld">
+                <span className="feld-titel">davon Gewinn laut Abrechnung</span>
+                <span className={`feld-wert zahl ${zurueck.gewinn > 0 ? 'gruen' : 'rot'}`}>{zurueck.gewinn > 0 ? '+' : '−'}{euro(Math.abs(zurueck.gewinn))}</span>
+              </div>
+            )}
+            {zurueck.dividenden > 0 && (
+              <div className="zeile feld"><span className="feld-titel">Dividenden</span><span className="feld-wert zahl">{euro(zurueck.dividenden)}</span></div>
+            )}
           </Sektion>
         )}
 

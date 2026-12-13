@@ -41,3 +41,6 @@
 
 /* Diagramm-Karte: seitlich wischen wechselt das Jahr (nicht den Tab) */
 .jahr-wischbereich { touch-action: pan-y; }
+
+.gespart-ziel-jahr { display: inline-flex; align-items: center; gap: 8px; }
+.gespart-ziel-jahr .punkt { width: 8px; height: 8px; border-radius: 50%; flex: none; }

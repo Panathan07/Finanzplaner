@@ -14,7 +14,7 @@ import {
 } from '../daten/modelle'
 import type { Cent } from './geld'
 import { tagesAnfang } from './datum'
-import { kontostand, wirkung } from './konten'
+import { kontostand, wirkung, type StandFunktion } from './konten'
 
 export interface DepotDaten {
   wertpapiere?: readonly Wertpapier[]
@@ -183,6 +183,20 @@ export function kontowert(konto: Konto, buchungen: readonly Buchung[], d: DepotD
   return hatInhalt(konto, buchungen, d) ? depotStand(konto, buchungen, d, t).wert : null
 }
 
+/** Stand-Funktion für Verlauf und Gesamt: Depots mit ihrem Wert, sonst Kontostand */
+export function wertFunktion(buchungen: readonly Buchung[], d: DepotDaten): StandFunktion {
+  return (k, t) => kontowert(k, buchungen, d, t)
+}
+
+/** Nach so vielen Tagen ohne neuen Wert erinnert die App ans Aktualisieren */
+export const WERT_ALT_TAGE = 60
+
+/** Ist der eingetragene Wert alt (oder fehlt er, obwohl schon Geld im Depot ist)? */
+export function wertVeraltet(s: DepotStand, jetzt: Zeitpunkt = Date.now()): boolean {
+  if (s.neuesteBewertung === null) return s.eingezahlt > 0
+  return tagesAnfang(jetzt) - s.neuesteBewertung > WERT_ALT_TAGE * 86_400_000
+}
+
 // MARK: - Zurück aus dem Depot
 
 /** Dividenden (Summe) eines Wertpapiers bzw. aller Wertpapiere eines Depots im Zeitraum */
@@ -328,6 +342,18 @@ export function gespartNachZiel(buchungen: readonly Buchung[], konten: readonly 
     else if (spar(von) && !spar(nach)) add(von, b.wertpapier, -b.betrag)
   }
   return [...ziele.values()].filter((z) => z.betrag !== 0).sort((a, b) => b.betrag - a.betrag)
+}
+
+/** „Gespart“ je Konto (Depots zusammengefasst) – für die kurze Aufteilung im Monat, größte zuerst */
+export function gespartNachKonto(ziele: readonly GespartZiel[], konten: readonly Konto[]): { kennung: string; name: string; betrag: Cent }[] {
+  const je = new Map<string, { kennung: string; name: string; betrag: Cent }>()
+  for (const z of ziele) {
+    const kennung = z.depot ?? z.kennung
+    const e = je.get(kennung) ?? { kennung, name: konten.find((k) => k.kennung === kennung)?.name ?? z.name, betrag: 0 }
+    e.betrag += z.betrag
+    je.set(kennung, e)
+  }
+  return [...je.values()].filter((e) => e.betrag !== 0).sort((a, b) => b.betrag - a.betrag)
 }
 
 // MARK: - Anzeige von Stück und Kursen
