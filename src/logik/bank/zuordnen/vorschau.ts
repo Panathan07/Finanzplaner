@@ -49,14 +49,15 @@ export function bankVorschau(datei: BankDatei, bestand: Bestand, jetzt: Zeitpunk
       const nummern = { konto: u.auftragskonto ?? '', gegen: u.gegenkonto ?? '' }
       const typ: BuchungsTyp = u.betrag < 0 ? 'Ausgabe' : 'Einnahme'
       const erkannt = bezeichnungFuer(u)
-      const titel = namen.get(normalisiert(erkannt.titel)) ?? erkannt.titel
+      // Ohne Namen („Kartenzahlung“): keine gelernte Umbenennung und keine Kategorie aus früheren gleichnamigen Buchungen
+      const titel = erkannt.allgemein ? erkannt.titel : namen.get(normalisiert(erkannt.titel)) ?? erkannt.titel
       const rest = notizFuer(u.zweck, erkannt.titel)
       const notiz = erkannt.firma ? (rest ? `${erkannt.firma} · ${rest}` : erkannt.firma) : rest
-      const { kategorie, sicherheit } = kategorieFuer(titel, notiz, u.buchungstext, typ, verlauf, kategorien)
+      const { kategorie, sicherheit } = kategorieFuer(erkannt.allgemein ? '' : titel, notiz, u.buchungstext, typ, verlauf, kategorien)
       const normal = { typ, kategorie, sicherheit }
       const buchung: Buchung = alsNormal({
         kennung: neueKennung(), titel, betrag: Math.abs(u.betrag), datum: tagesAnfang(u.datum), typ, kategorie, notiz,
-        wiederkehrend: false, dauerauftragID: null, bankName: erkannt.titel,
+        wiederkehrend: false, dauerauftragID: null, bankName: erkannt.allgemein ? null : erkannt.titel,
       }, konto, typ, kategorie)
       const basis = { nr, konto, normal, nummern, bezug: null, neuerAuftrag: null }
       /** Wirkung einer vorhandenen Buchung auf dieses Konto – passt, wenn sie gleich dem Umsatz ist */

@@ -89,6 +89,17 @@ describe('Bereinigen', () => {
     expect(titelFuer({ gegenseite: '', zweck: 'Entgeltabrechnung siehe Anlage', buchungstext: 'ENTGELTABSCHLUSS' })).toBe('Kontoführung')
   })
 
+  it('Kartenzahlung ohne Namen, nur Nummern: „Kartenzahlung“ statt eines Buchstabenrests wie „MO“', () => {
+    const nurNummern = { gegenseite: '', zweck: '000123456789 MO 4711 0815', buchungstext: 'KARTENZAHLUNG' }
+    expect(bezeichnungFuer(nurNummern)).toEqual({ titel: 'Kartenzahlung', firma: null, allgemein: true })
+    expect(titelFuer({ gegenseite: '12345678 MO', zweck: '2026-12-02T09:00 Debitk.1 2028-12', buchungstext: 'KARTENZAHLUNG' })).toBe('Kartenzahlung')
+    expect(titelFuer({ gegenseite: '', zweck: '', buchungstext: '' })).toBe('Bankumsatz')
+    // kurze Namen ohne Ziffern bleiben, ebenso Namen mit Nummer dahinter
+    expect(titelFuer({ gegenseite: 'BP', zweck: '', buchungstext: 'KARTENZAHLUNG' })).toBe('BP')
+    expect(titelFuer({ gegenseite: 'Tankstelle Nord 12345678//Potsdam/DE', zweck: '', buchungstext: 'KARTENZAHLUNG' })).toBe('Tankstelle Nord')
+    expect(bezeichnungFuer({ gegenseite: 'REWE Markt GmbH//Berlin/DE', zweck: '', buchungstext: 'KARTENZAHLUNG' }).allgemein).toBeUndefined()
+  })
+
   it('behält in der Notiz nur den Kerninhalt', () => {
     expect(notizFuer('1041234567890/PP.1234.PP/. Spotify AB, Ihr Einkauf bei Spotify AB', 'Spotify')).toBe('')
     expect(notizFuer('Abschlag Strom 11/2026 Vertragskonto 400123456789 Kd.Nr. 77123', 'Stadtwerke Musterstadt')).toBe('Abschlag Strom')
@@ -154,6 +165,26 @@ describe('Vorschau und Übernehmen', () => {
     ]
     const v = bankVorschau(sparkasseLesen(CSV, jetzt), { buchungen: frueher, auftraege: [], kategorien }, jetzt)
     expect(v.posten.find((p) => p.buchung.titel === 'Anna Beispiel')).toMatchObject({ sicherheit: 'sicher', buchung: { kategorie: 'Geschenk' } })
+  })
+
+  it('Kartenzahlungen ohne Namen: zum Prüfen, ohne gelernte Kategorie und ohne gemeinsame Umbenennung', () => {
+    const datei = sparkasseLesen([
+      KOPF,
+      zeile('01.12.26', 'KARTENZAHLUNG', '000123456789 MO 4711', '', '-12,30'),
+      zeile('02.12.26', 'KARTENZAHLUNG', '000987654321 MO 0815', '', '-45,00'),
+    ].join('\r\n'), jetzt)
+    // Früher als „Kartenzahlung“ eingetragen und kategorisiert – darf nicht auf alle namenlosen übertragen werden
+    const frueher: Buchung[] = [
+      { kennung: 'x', titel: 'Kartenzahlung', betrag: 999, datum: tag(1, 10), typ: 'Ausgabe', kategorie: 'Restaurant', notiz: '', wiederkehrend: false, dauerauftragID: null },
+    ]
+    const v = bankVorschau(datei, { buchungen: frueher, auftraege: [], kategorien }, jetzt)
+    expect(v.posten.map((p) => [p.buchung.titel, p.buchung.kategorie, p.sicherheit, p.buchung.bankName ?? null])).toEqual([
+      ['Kartenzahlung', 'Sonstiges', 'pruefen', null],
+      ['Kartenzahlung', 'Sonstiges', 'pruefen', null],
+    ])
+    // Eine umbenennen ändert nur diese
+    const neu = titelSetzen(v.posten, v.posten[0].nr, 'Bäckerei')
+    expect(neu.map((p) => p.buchung.titel)).toEqual(['Bäckerei', 'Kartenzahlung'])
   })
 })
 

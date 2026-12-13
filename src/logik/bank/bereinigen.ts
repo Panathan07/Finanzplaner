@@ -177,6 +177,22 @@ export interface Bezeichnung {
   titel: string
   /** Name der Gegenseite, wenn die Bezeichnung woanders herkommt (z. B. Betreiberfirma eines Restaurants) – für die Notiz */
   firma: string | null
+  /**
+   * Kein Name im Umsatz (nur Nummern) – die Bezeichnung ist nur die Art („Kartenzahlung“). Dann wird daraus weder
+   * eine Kategorie abgeleitet noch eine Umbenennung für andere Umsätze gelernt.
+   */
+  allgemein?: boolean
+}
+
+/** Hat der Text ein Wort mit mindestens drei Buchstaben? („MO“ aus „MO 4711 0815 …“ hat keins) */
+const hatWort = (t: string) => /\p{L}{3}/u.test(t)
+
+/**
+ * Nur ein Rest aus Nummern? „12345678 MO“ → nach dem Entfernen der Nummern bleibt „MO“ – das ist kein Name.
+ * Kurze Namen ohne Ziffern („BP“, „DM“) bleiben erhalten.
+ */
+function nurNummernRest(roh: string, bereinigt: string): boolean {
+  return !hatWort(bereinigt) && (roh.match(/\d/g)?.length ?? 0) >= 4
 }
 
 /** Wertpapier-Erträge im Verwendungszweck: Stichwort und danach der Name des Wertpapiers */
@@ -225,7 +241,7 @@ export function bezeichnungFuer(u: Pick<Bankumsatz, 'gegenseite' | 'zweck' | 'bu
       if ((geschaeft.match(/\p{L}/gu)?.length ?? 0) >= 3) return nur(geschaeft)
     }
     const name = nameBereinigen(u.gegenseite)
-    if (name !== '') {
+    if (name !== '' && !nurNummernRest(u.gegenseite, name)) {
       // Kartenzahlung bei einer Betreiberfirma ohne Aussage → Geschäftsname aus dem Verwendungszweck, die Firma kommt in die Notiz
       if (KARTENZAHLUNG.test(u.buchungstext) && BETREIBER.test(roh) && !marke(roh)) {
         const geschaeft = geschaeftImZweck(u.zweck, name)
@@ -238,8 +254,10 @@ export function bezeichnungFuer(u: Pick<Bankumsatz, 'gegenseite' | 'zweck' | 'bu
   if ((u.betrag ?? 0) > 0 && /abschluss|zins/i.test(`${u.buchungstext} ${u.zweck}`)) return nur('Zinsen')
   for (const [muster, titel] of TEXT_TITEL) if (muster.test(u.buchungstext) || muster.test(u.zweck)) return nur(titel)
   const ausZweck = persoenlichesEntfernen(u.zweck).split(/[,;]/)[0].trim()
-  if (ausZweck.length >= 2) return nur(kuerzen(ausZweck, 40))
-  return nur(schoeneSchreibung(u.buchungstext) || 'Bankumsatz')
+  if (ausZweck.length >= 2 && !nurNummernRest(u.zweck, ausZweck)) return nur(kuerzen(ausZweck, 40))
+  // Kein Name, nur Nummern (z. B. manche Kartenzahlungen): die Art des Umsatzes („Kartenzahlung“)
+  const art = schoeneSchreibung(u.buchungstext.trim())
+  return { titel: art !== '' ? art.charAt(0).toUpperCase() + art.slice(1) : 'Bankumsatz', firma: null, allgemein: true }
 }
 
 export function titelFuer(u: Pick<Bankumsatz, 'gegenseite' | 'zweck' | 'buchungstext'> & { betrag?: number }): string {
