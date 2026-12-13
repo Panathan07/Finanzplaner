@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { Dauerauftrag } from '../daten/modelle'
+import type { Buchung, Dauerauftrag } from '../daten/modelle'
 import { ausAppleDatum } from './datum'
 import {
+  aufBuchungenAnwenden,
   beschreibung, buchungsKennung, faelligeBuchungen, fortsetzen, geplanteTermine, naechste, proMonat,
   rhythmusText, termine, verbleibend,
 } from './planer'
@@ -101,5 +102,31 @@ describe('Texte und Beträge', () => {
     expect(proMonat(auftrag({ betrag: 1000, einheit: 'monate', intervall: 3 }))).toBe(333)
     expect(verbleibend(auftrag())).toBeNull()
     expect(verbleibend(auftrag({ endeArt: 'anzahl', anzahl: 12, gebuchtBis: tag(2026, 2, 28) }))).toBe(10)
+  })
+})
+
+describe('Änderungen auf eingetragene Buchungen übertragen', () => {
+  const a: Dauerauftrag = {
+    kennung: 'abc', titel: 'Mite', betrag: 8000, typ: 'Ausgabe', kategorie: 'Sonstiges', notiz: '', start: 0, intervall: 1,
+    einheit: 'monate', endeArt: 'nie', ende: 0, anzahl: 12, pausiert: false, gebuchtBis: null, erstelltAm: 0,
+  }
+  const b = (kennung: string, aenderung: Partial<Buchung> = {}): Buchung => ({
+    kennung, titel: 'Mite', betrag: 8000, datum: 0, typ: 'Ausgabe', kategorie: 'Sonstiges', notiz: '', wiederkehrend: false,
+    dauerauftragID: 'ABC', ...aenderung,
+  })
+  const buchungen = [b('1'), b('2'), b('3', { betrag: 85000 }), b('4', { dauerauftragID: null }), b('5', { titel: 'Hausverwaltung' })]
+
+  it('ändert nur geänderte Felder mit altem Wert', () => {
+    const neu = aufBuchungenAnwenden(a, { titel: 'Miete', betrag: 80000, typ: 'Ausgabe', kategorie: 'Miete', notiz: '' }, buchungen)
+    expect(neu.map((x) => [x.kennung, x.titel, x.betrag, x.kategorie])).toEqual([
+      ['1', 'Miete', 80000, 'Miete'],
+      ['2', 'Miete', 80000, 'Miete'],
+      ['3', 'Miete', 85000, 'Miete'],            // eigener Betrag bleibt
+      ['5', 'Hausverwaltung', 80000, 'Miete'],   // eigener Name bleibt
+    ])
+  })
+
+  it('ohne Änderung passiert nichts', () => {
+    expect(aufBuchungenAnwenden(a, a, buchungen)).toEqual([])
   })
 })

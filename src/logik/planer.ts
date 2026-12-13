@@ -196,3 +196,33 @@ export function geplanteTermine(auftraege: Dauerauftrag[], von: Zeitpunkt, bis: 
   }
   return ergebnis.sort((x, y) => x.datum - y.datum)
 }
+
+/** Felder, die beim Bearbeiten eines Dauerauftrags auf seine eingetragenen Buchungen übertragen werden können */
+const UEBERTRAGBAR = ['titel', 'betrag', 'typ', 'kategorie', 'notiz'] as const
+
+/**
+ * Änderungen am Dauerauftrag auf seine schon eingetragenen Buchungen übertragen (z. B. um einen Tippfehler zu
+ * korrigieren). Je geändertem Feld werden nur Buchungen angepasst, die noch den alten Wert haben – einzeln
+ * geänderte Buchungen (etwa mit dem echten Betrag aus dem Kontoauszug) bleiben so, wie sie sind.
+ * Gibt nur die geänderten Buchungen zurück.
+ */
+export function aufBuchungenAnwenden(
+  alt: Dauerauftrag,
+  neu: Pick<Dauerauftrag, (typeof UEBERTRAGBAR)[number]>,
+  buchungen: readonly Buchung[],
+): Buchung[] {
+  const felder = UEBERTRAGBAR.filter((f) => alt[f] !== neu[f])
+  if (felder.length === 0) return []
+  const kennung = alt.kennung.toUpperCase()
+  const ergebnis: Buchung[] = []
+  for (const b of buchungen) {
+    if (b.dauerauftragID?.toUpperCase() !== kennung) continue
+    let geaendert: Buchung | null = null
+    for (const f of felder) {
+      if (b[f] !== alt[f]) continue
+      geaendert = { ...(geaendert ?? b), [f]: neu[f] }
+    }
+    if (geaendert) ergebnis.push(geaendert)
+  }
+  return ergebnis
+}

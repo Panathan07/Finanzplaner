@@ -53,7 +53,7 @@ Das kann man beliebig oft wiederholen, es entstehen keine Duplikate. Einmal auf 
   - **Mehrere löschen:** Auswählen bzw. **⌘⇧A**.
 - **Vorlagen** für häufige Buchungen (Menü oben im Monat-Tab).
 - **Jahr:** Einnahmen und Ausgaben pro Monat sowie Jahressummen.
-- **Planung:** Daueraufträge (Miete, Gehalt, Abos …) mit Rhythmus, Ende und Pause. Fällige Termine werden automatisch eingetragen.
+- **Planung:** Daueraufträge (Miete, Gehalt, Abos …) mit Rhythmus, Ende und Pause. Fällige Termine werden automatisch eingetragen. Beim Bearbeiten lässt sich eine Änderung (Bezeichnung, Betrag, Kategorie, Notiz) auf Wunsch auch auf die schon eingetragenen Buchungen übertragen – z. B. um einen Fehler zu korrigieren; einzeln geänderte Werte bleiben dabei erhalten.
 - **Daten:**
   - CSV-Export (über das Teilen-Menü auch per AirDrop) und CSV-Import mit Vorschau
   - Kontoauszug der Sparkasse: im Online-Banking unter Umsätze › Export › „CSV-CAMT“ speichern und über „Importieren“ wählen. Eine Vorschau zeigt alle Umsätze mit vorgeschlagener Kategorie (änderbar, gilt dann für alle mit gleicher Bezeichnung). Schon vorhandene Buchungen und Daueraufträge werden erkannt und nicht doppelt eingetragen. IBAN, BIC, Referenzen, Kartendaten und Nummern werden weggelassen; in der Notiz steht nur der Kern des Verwendungszwecks. Fehlende Kategorien wie Bargeld, Nebenkosten oder Restaurant werden dabei angelegt.

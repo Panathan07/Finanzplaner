@@ -10,7 +10,7 @@ import { ausIsoTag, isoTag, plusJahre, tagesAnfang } from '../../logik/datum'
 import { centAusText } from '../../logik/geld'
 import { listeFuer } from '../../logik/kategorien'
 import {
-  beschreibung, einheitText, endeArtTitel, faelligeBuchungen, fortsetzen, naechste, passendeVorlage,
+  aufBuchungenAnwenden, beschreibung, einheitText, endeArtTitel, faelligeBuchungen, fortsetzen, naechste, passendeVorlage,
   rhythmusVorlagen, termine, type RhythmusVorlage, type Terminplan,
 } from '../../logik/planer'
 import { Sheet } from '../../komponenten/Sheet'
@@ -64,6 +64,7 @@ function Formular({ auftrag, schliessen }: { auftrag: Dauerauftrag | null; schli
 
   const [pausiert, setPausiert] = useState(auftrag?.pausiert ?? false)
   const [nachbuchen, setNachbuchen] = useState(true)
+  const [aufBisherige, setAufBisherige] = useState(false)
   const [loeschenFragen, setLoeschenFragen] = useState(false)
   const [ladeText, setLadeText] = useState<string | null>(null)
 
@@ -73,6 +74,10 @@ function Formular({ auftrag, schliessen }: { auftrag: Dauerauftrag | null; schli
 
   /** Termine vor heute (nur beim Anlegen relevant) */
   const vergangene = auftrag === null ? termine(plan, null, gestern).length : 0
+  /** Beim Bearbeiten: eingetragene Buchungen, die die geänderten Angaben übernehmen würden */
+  const bisherige = auftrag && betrag !== null
+    ? aufBuchungenAnwenden(auftrag, { titel: titel.trim(), betrag, typ, kategorie, notiz }, bestand.buchungen)
+    : []
   /** Die nächsten Termine ab heute */
   const naechsteTermine = naechste(plan, 5, gestern)
 
@@ -117,7 +122,10 @@ function Formular({ auftrag, schliessen }: { auftrag: Dauerauftrag | null; schli
     // Fällige Termine sofort eintragen (wie Planer.ausfuehren)
     const faellig = faelligeBuchungen([neu])
     await auftraegeSichern([faellig.auftraege[0] ?? neu])
-    if (faellig.buchungen.length > 0) await buchungenSichern(faellig.buchungen)
+    // Auf Wunsch die Korrektur auch auf schon eingetragene Buchungen übertragen
+    const korrigiert = auftrag && aufBisherige ? aufBuchungenAnwenden(auftrag, neu, bestand.buchungen) : []
+    const zuSichern = [...korrigiert, ...faellig.buchungen]
+    if (zuSichern.length > 0) await buchungenSichern(zuSichern)
     setLadeText(null)
     schliessen()
   }
@@ -254,6 +262,16 @@ function Formular({ auftrag, schliessen }: { auftrag: Dauerauftrag | null; schli
             : 'Termine vor heute werden übersprungen.'}
         >
           <Schalter titel="Vergangene Termine eintragen" an={nachbuchen} setzen={setNachbuchen} />
+        </Sektion>
+      )}
+
+      {auftrag !== null && bisherige.length > 0 && (
+        <Sektion
+          fuss={aufBisherige
+            ? `${bisherige.length} bereits eingetragene Buchung${bisherige.length === 1 ? '' : 'en'} ${bisherige.length === 1 ? 'wird' : 'werden'} mit geändert – etwa um einen Fehler zu korrigieren. Einzeln geänderte Werte (z. B. der echte Betrag aus dem Kontoauszug) bleiben erhalten.`
+            : 'Die Änderung gilt nur für künftige Termine. Bereits eingetragene Buchungen bleiben, wie sie sind.'}
+        >
+          <Schalter titel="Auch bisherige Buchungen ändern" an={aufBisherige} setzen={setAufBisherige} />
         </Sektion>
       )}
 
