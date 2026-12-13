@@ -6,7 +6,7 @@
  * - Nach jeder Änderung durch den Nutzer wird `aenderungen` benachrichtigt (für die Synchronisierung).
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import type { Buchung, Dauerauftrag, Kategorie, Konto, Vorlage } from './modelle'
+import type { Bewertung, Buchung, Dauerauftrag, Kategorie, Konto, Vorlage, Wertpapier } from './modelle'
 import * as speicher from './speicher'
 import type { Bestand } from './speicher'
 
@@ -29,6 +29,9 @@ export interface DatenAktionen {
   kategorienSetzen: (liste: Kategorie[]) => Promise<void>
   /** Ganze Kontenliste ersetzen */
   kontenSetzen: (liste: Konto[]) => Promise<void>
+  /** Ganze Wertpapier- bzw. Bewertungsliste ersetzen */
+  wertpapiereSetzen: (liste: Wertpapier[]) => Promise<void>
+  bewertungenSetzen: (liste: Bewertung[]) => Promise<void>
   /** Ganzen Bestand ersetzen (Import „Ersetzen“) – meldet eine Änderung */
   bestandErsetzen: (b: Bestand) => Promise<void>
   /** Bestand neu aus dem Speicher lesen (nach Abgleich oder Planer) – meldet keine Änderung */
@@ -92,6 +95,16 @@ export function DatenAnbieter({ start, children }: { start: Bestand; children: R
     async kontenSetzen(liste) {
       setBestand((b) => ({ ...b, konten: liste }))
       await speicher.kontenSichern(liste)
+      melden()
+    },
+    async wertpapiereSetzen(liste) {
+      setBestand((b) => ({ ...b, wertpapiere: liste }))
+      await speicher.wertpapiereSichern(liste)
+      melden()
+    },
+    async bewertungenSetzen(liste) {
+      setBestand((b) => ({ ...b, bewertungen: liste }))
+      await speicher.bewertungenSichern(liste)
       melden()
     },
     async bestandErsetzen(neu) {

@@ -5,7 +5,7 @@
  * (Kategorien, Basis-Stand des Abgleichs, lokale Sicherungen, Einstellungen …).
  */
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import type { Buchung, Dauerauftrag, Kategorie, Konto, Vorlage } from './modelle'
+import type { Bewertung, Buchung, Dauerauftrag, Kategorie, Konto, Vorlage, Wertpapier } from './modelle'
 
 interface Schema extends DBSchema {
   buchungen: { key: string; value: Buchung; indexes: { datum: number } }
@@ -24,6 +24,9 @@ export interface Bestand {
   kategorien: Kategorie[]
   /** Girokonto, Tagesgeld, Bargeld … (leer, solange keins angelegt ist) */
   konten: Konto[]
+  /** Depot: Wertpapiere und bekannte Werte (fehlen in älteren Sicherungen) */
+  wertpapiere?: Wertpapier[]
+  bewertungen?: Bewertung[]
 }
 
 const NAME = 'finanzplaner'
@@ -50,14 +53,19 @@ export async function schliessen(): Promise<void> {
 
 export async function bestandLaden(): Promise<Bestand> {
   const d = await db()
-  const [buchungen, auftraege, vorlagen, kategorien, konten] = await Promise.all([
+  const [buchungen, auftraege, vorlagen, kategorien, konten, wertpapiere, bewertungen] = await Promise.all([
     d.getAll('buchungen'),
     d.getAll('auftraege'),
     d.getAll('vorlagen'),
     d.get('werte', 'kategorien') as Promise<Kategorie[] | undefined>,
     d.get('werte', 'konten') as Promise<Konto[] | undefined>,
+    d.get('werte', 'wertpapiere') as Promise<Wertpapier[] | undefined>,
+    d.get('werte', 'bewertungen') as Promise<Bewertung[] | undefined>,
   ])
-  return { buchungen, auftraege, vorlagen, kategorien: kategorien ?? [], konten: konten ?? [] }
+  return {
+    buchungen, auftraege, vorlagen, kategorien: kategorien ?? [], konten: konten ?? [],
+    wertpapiere: wertpapiere ?? [], bewertungen: bewertungen ?? [],
+  }
 }
 
 /** Einträge anlegen oder ersetzen */
@@ -79,6 +87,14 @@ export async function kontenSichern(liste: Konto[]): Promise<void> {
   await wertSetzen('konten', liste)
 }
 
+export async function wertpapiereSichern(liste: Wertpapier[]): Promise<void> {
+  await wertSetzen('wertpapiere', liste)
+}
+
+export async function bewertungenSichern(liste: Bewertung[]): Promise<void> {
+  await wertSetzen('bewertungen', liste)
+}
+
 /** Ganzen Bestand in einem Rutsch ersetzen (nach Abgleich, Import „Ersetzen“, Wiederherstellen) */
 export async function bestandErsetzen(b: Bestand): Promise<void> {
   const d = await db()
@@ -93,6 +109,8 @@ export async function bestandErsetzen(b: Bestand): Promise<void> {
   for (const e of b.vorlagen) schritte.push(tx.objectStore('vorlagen').put(e))
   schritte.push(tx.objectStore('werte').put(b.kategorien, 'kategorien'))
   schritte.push(tx.objectStore('werte').put(b.konten ?? [], 'konten'))
+  schritte.push(tx.objectStore('werte').put(b.wertpapiere ?? [], 'wertpapiere'))
+  schritte.push(tx.objectStore('werte').put(b.bewertungen ?? [], 'bewertungen'))
   await Promise.all([...schritte, tx.done])
 }
 

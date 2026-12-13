@@ -125,23 +125,32 @@ export interface StandPunkt {
   stand: Cent
 }
 
+/** Stand eines Kontos am Ende des Tages t (null = unbekannt) – austauschbar, damit Depots ihren Wert liefern */
+export type StandFunktion = (konto: Konto, t: Zeitpunkt) => Cent | null
+
 /** Stand zum Ende der letzten `monate` Monate (ältester zuerst, der laufende Monat zuletzt) */
-export function standVerlauf(konto: Konto, buchungen: readonly Buchung[], monate = 12, jetzt: Zeitpunkt = Date.now()): StandPunkt[] {
-  if (konto.startDatum === null) return []
+export function standVerlauf(
+  konto: Konto, buchungen: readonly Buchung[], monate = 12, jetzt: Zeitpunkt = Date.now(),
+  stand: StandFunktion = (k, t) => kontostand(k, buchungen, t),
+): StandPunkt[] {
+  if (stand(konto, jetzt) === null) return []
   const aktuell = monatsAnfang(jetzt)
   const punkte: StandPunkt[] = []
   for (let i = monate - 1; i >= 0; i--) {
     const m = plusMonate(aktuell, -i)
     const ende = i === 0 ? jetzt : plusMonate(m, 1) - 1
-    punkte.push({ monat: m, stand: kontostand(konto, buchungen, ende) ?? 0 })
+    punkte.push({ monat: m, stand: stand(konto, ende) ?? 0 })
   }
   return punkte
 }
 
 /** Gesamtvermögen: Summe aller (nicht archivierten) Konten mit eingetragenem Stand */
-export function gesamtVerlauf(konten: readonly Konto[], buchungen: readonly Buchung[], monate = 12, jetzt: Zeitpunkt = Date.now()): StandPunkt[] {
-  const mitStand = konten.filter((k) => k.startDatum !== null && !k.archiviert)
-  const verlaeufe = mitStand.map((k) => standVerlauf(k, buchungen, monate, jetzt))
+export function gesamtVerlauf(
+  konten: readonly Konto[], buchungen: readonly Buchung[], monate = 12, jetzt: Zeitpunkt = Date.now(),
+  stand: StandFunktion = (k, t) => kontostand(k, buchungen, t),
+): StandPunkt[] {
+  const mitStand = konten.filter((k) => !k.archiviert && stand(k, jetzt) !== null)
+  const verlaeufe = mitStand.map((k) => standVerlauf(k, buchungen, monate, jetzt, stand))
   if (verlaeufe.length === 0) return []
   return verlaeufe[0].map((p, i) => ({ monat: p.monat, stand: verlaeufe.reduce((s, v) => s + v[i].stand, 0) }))
 }

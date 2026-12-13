@@ -70,6 +70,9 @@ export function pruefsumme(b: Bestand): string {
     b.kategorien,
     // Konten nur, wenn es welche gibt – so bleiben Prüfsummen älterer Sicherungen vergleichbar
     ...((b.konten ?? []).length > 0 ? [sortiert(b.konten, (e) => e.kennung)] : []),
+    // Depot ebenso nur, wenn es Einträge gibt
+    ...((b.wertpapiere ?? []).length + (b.bewertungen ?? []).length > 0
+      ? [sortiert(b.wertpapiere ?? [], (e) => e.kennung), sortiert(b.bewertungen ?? [], (e) => e.kennung)] : []),
   ])
   // FNV-1a, zweimal mit verschiedenem Start → 64 Bit
   let h1 = 0x811c9dc5, h2 = 0x01000193 ^ text.length
@@ -140,7 +143,7 @@ export function sicherungenLesen(): Promise<SicherungInfo[]> {
 /** Die Daten einer Sicherung (null, wenn es sie nicht mehr gibt) */
 export async function sicherungLaden(id: string): Promise<Bestand | null> {
   const b = await wert<Bestand>(DATEN(id))
-  return b && Array.isArray(b.buchungen) ? { ...b, konten: b.konten ?? [] } : null
+  return b && Array.isArray(b.buchungen) ? { ...b, konten: b.konten ?? [], wertpapiere: b.wertpapiere ?? [], bewertungen: b.bewertungen ?? [] } : null
 }
 
 // MARK: Anlegen
@@ -211,6 +214,8 @@ function aenderungenZaehlen(vorher: Bestand, nachher: Bestand): number {
   zaehlen(vorher.vorlagen, nachher.vorlagen, (e) => e.kennung)
   zaehlen(vorher.kategorien, nachher.kategorien, (e) => e.id)
   zaehlen(vorher.konten ?? [], nachher.konten ?? [], (e) => e.kennung)
+  zaehlen(vorher.wertpapiere ?? [], nachher.wertpapiere ?? [], (e) => e.kennung)
+  zaehlen(vorher.bewertungen ?? [], nachher.bewertungen ?? [], (e) => e.kennung)
   return anzahl
 }
 
@@ -282,6 +287,8 @@ export function dateiLesen(text: string): { datum: Zeitpunkt | null; bestand: Be
       vorlagen: Array.isArray(b.vorlagen) ? b.vorlagen : [],
       kategorien: Array.isArray(b.kategorien) ? b.kategorien : [],
       konten: Array.isArray(b.konten) ? b.konten : [],
+      wertpapiere: Array.isArray(b.wertpapiere) ? b.wertpapiere : [],
+      bewertungen: Array.isArray(b.bewertungen) ? b.bewertungen : [],
     },
   }
 }

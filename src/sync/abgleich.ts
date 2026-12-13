@@ -9,7 +9,7 @@
  * - `gebuchtBis` von Daueraufträgen wird nie zurückgedreht.
  * - Gleichnamige Kategorien werden zusammengefasst; die kleinere Kennung gewinnt auf allen Geräten.
  */
-import type { Buchung, Dauerauftrag, Kategorie, Konto, Vorlage, Zeitpunkt } from '../daten/modelle'
+import type { Bewertung, Buchung, Dauerauftrag, Kategorie, Konto, Vorlage, Wertpapier, Zeitpunkt } from '../daten/modelle'
 import { tagesAnfang } from '../logik/datum'
 
 export interface SyncDaten {
@@ -19,12 +19,15 @@ export interface SyncDaten {
   kategorien: Kategorie[]
   /** Konten (fehlt in Dateien älterer App-Versionen) */
   konten?: Record<string, Konto>
+  /** Depot (fehlt in Dateien älterer App-Versionen) */
+  wertpapiere?: Record<string, Wertpapier>
+  bewertungen?: Record<string, Bewertung>
   /** Grabsteine: Kennung → Zeitpunkt der Löschung */
   geloescht: Record<string, Zeitpunkt>
 }
 
 export function leererStand(): SyncDaten {
-  return { buchungen: {}, auftraege: {}, vorlagen: {}, kategorien: [], konten: {}, geloescht: {} }
+  return { buchungen: {}, auftraege: {}, vorlagen: {}, kategorien: [], konten: {}, wertpapiere: {}, bewertungen: {}, geloescht: {} }
 }
 
 /** Grabsteine, die älter sind, werden aufgeräumt */
@@ -38,6 +41,8 @@ export function kennungen(d: SyncDaten): Set<string> {
     ...Object.keys(d.vorlagen),
     ...d.kategorien.map((k) => k.id),
     ...Object.keys(d.konten ?? {}),
+    ...Object.keys(d.wertpapiere ?? {}),
+    ...Object.keys(d.bewertungen ?? {}),
   ])
 }
 
@@ -124,7 +129,9 @@ export function zusammenfuehren(
   const auftraege = eintraegeZusammenfuehren(b.auftraege, lokal.auftraege, datei.auftraege, geloescht)
   const vorlagen = eintraegeZusammenfuehren(b.vorlagen ?? {}, lokal.vorlagen ?? {}, datei.vorlagen ?? {}, geloescht)
   const konten = eintraegeZusammenfuehren(b.konten ?? {}, lokal.konten ?? {}, datei.konten ?? {}, geloescht)
-  for (const w of [buchungen, auftraege, vorlagen, konten]) w.wiederbelebt.forEach((k) => wiederbelebt.add(k))
+  const wertpapiere = eintraegeZusammenfuehren(b.wertpapiere ?? {}, lokal.wertpapiere ?? {}, datei.wertpapiere ?? {}, geloescht)
+  const bewertungen = eintraegeZusammenfuehren(b.bewertungen ?? {}, lokal.bewertungen ?? {}, datei.bewertungen ?? {}, geloescht)
+  for (const w of [buchungen, auftraege, vorlagen, konten, wertpapiere, bewertungen]) w.wiederbelebt.forEach((k) => wiederbelebt.add(k))
 
   // „Eingetragen bis“ nie zurückdrehen – sonst würde ein Gerät schon eingetragene Termine erneut buchen
   for (const [k, a] of Object.entries(auftraege.ergebnis)) {
@@ -143,6 +150,8 @@ export function zusammenfuehren(
     vorlagen: vorlagen.ergebnis,
     kategorien: kat.liste,
     konten: konten.ergebnis,
+    wertpapiere: wertpapiere.ergebnis,
+    bewertungen: bewertungen.ergebnis,
     geloescht: {},
   }
 

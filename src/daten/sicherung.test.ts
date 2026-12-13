@@ -93,6 +93,16 @@ describe('Lokale Sicherung', () => {
     expect(await wert('notfall.sicherung')).toBeUndefined()
   })
 
+  it('Depot: in Datei und Prüfsumme, ältere Sicherungen bleiben vergleichbar', () => {
+    const ohne = bestand([b('A')])
+    const wp = { kennung: 'W', depot: 'D', name: 'World', isin: null, wkn: null, art: 'etf' as const, waehrung: 'EUR', farbe: '#AF52DE', archiviert: false, erstelltAm: 0 }
+    const mit: Bestand = { ...ohne, wertpapiere: [wp], bewertungen: [] }
+    expect(pruefsumme({ ...ohne, wertpapiere: [], bewertungen: [] })).toBe(pruefsumme(ohne))
+    expect(pruefsumme(mit)).not.toBe(pruefsumme(ohne))
+    expect(dateiLesen(dateiInhalt(mit)).bestand.wertpapiere).toEqual([wp])
+    expect(dateiLesen(dateiInhalt(ohne)).bestand.bewertungen).toEqual([])
+  })
+
   it('Datei hin und zurück, Fehler bei fremden Dateien', () => {
     const d = dateiLesen(dateiInhalt(bestand([b('A')]), T0))
     expect(d.datum).toBe(T0)

@@ -39,6 +39,14 @@ export interface Buchung {
    * der nächste Import übernimmt deine Bezeichnung für dieselbe Gegenseite.
    */
   bankName?: string | null
+  /** Depot: Wertpapier eines Kaufs/Verkaufs (Umbuchung Giro ↔ Depot) oder einer Dividende */
+  wertpapier?: string | null
+  /** gekaufte bzw. verkaufte Stück in Millionstel (Bruchstücke aus Sparplänen), wenn bekannt */
+  stueck?: number | null
+  /** Stückzahl nur geschätzt (Sparplan: Rate ÷ letzter Kurs) */
+  stueckGeschaetzt?: boolean
+  /** Verkauf: Gewinn (+) bzw. Verlust (−) laut Abrechnung */
+  gewinn?: Cent | null
 }
 
 /** Wiederkehrende Einnahme oder Ausgabe (Gehalt, Miete, Abo …) */
@@ -63,6 +71,8 @@ export interface Dauerauftrag {
   /** wie bei der Buchung: Konto (fehlt/null = Girokonto) und – bei Umbuchungen, z. B. Sparrate – das Zielkonto */
   konto?: string | null
   gegenkonto?: string | null
+  /** Sparplan: Wertpapier, in das die Rate geht */
+  wertpapier?: string | null
 }
 
 // MARK: - Konten
@@ -99,6 +109,44 @@ export interface Konto {
   farbe: string
   archiviert: boolean
   erstelltAm: Zeitpunkt
+}
+
+// MARK: - Depot
+
+export type WertpapierArt = 'etf' | 'aktie' | 'fonds' | 'anleihe' | 'sonstiges'
+
+/** Ein Wertpapier in einem Depot (ETF, Aktie …) */
+export interface Wertpapier {
+  kennung: string
+  /** Konto-Kennung des Depots */
+  depot: string
+  name: string
+  isin: string | null
+  wkn: string | null
+  art: WertpapierArt
+  /** Handelswährung („EUR“, „USD“ …) – nur Information, Geldflüsse sind immer Euro */
+  waehrung: string
+  farbe: string
+  archiviert: boolean
+  erstelltAm: Zeitpunkt
+  /** Bestand von vor der App: so viel war bis `datum` schon eingezahlt (Stück, wenn bekannt – für FIFO) */
+  vorher?: { eingezahlt: Cent; stueck: number | null; datum: Zeitpunkt } | null
+}
+
+/** Bekannter Wert eines Wertpapiers an einem Tag (z. B. aus S Broker abgelesen) */
+export interface Bewertung {
+  /** `${wertpapier}|${Tagesanfang}` – höchstens eine je Wertpapier und Tag */
+  kennung: string
+  wertpapier: string
+  /** Tagesanfang */
+  datum: Zeitpunkt
+  /** Wert in Euro (Cent) */
+  wert: Cent
+  /** Stück in Millionstel, wenn bekannt */
+  stueck: number | null
+  /** Kurs in Handelswährung (Millionstel) und Devisenkurs (Millionstel, 1 € = x Fremdwährung) – nur Information */
+  kurs: { preis: number; waehrung: string; devisenkurs: number | null } | null
+  quelle: 'hand' | 'import'
 }
 
 /** Kategorie, unter der Umbuchungen gespeichert werden (zählt nie zu Einnahmen oder Ausgaben) */

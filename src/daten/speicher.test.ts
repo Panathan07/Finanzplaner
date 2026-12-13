@@ -41,7 +41,16 @@ describe('Speicher (IndexedDB)', () => {
     expect((await bestandLaden()).buchungen.map((x) => x.kennung).sort()).toEqual(['N1', 'N2'])
   })
 
-  it('Werte', async () => {
+  it('speichert Wertpapiere und Bewertungen mit dem Bestand', async () => {
+    const wp = { kennung: 'W', depot: 'D', name: 'World', isin: 'IE00B4L5Y983', wkn: null, art: 'etf' as const, waehrung: 'EUR', farbe: '#AF52DE', archiviert: false, erstelltAm: 0 }
+    const bw = { kennung: 'W|1', wertpapier: 'W', datum: 1, wert: 123456, stueck: 2_500_000, kurs: null, quelle: 'hand' as const }
+    await bestandErsetzen(alsBestand(alsSyncDaten({ buchungen: [], auftraege: [], vorlagen: [], kategorien: [], konten: [], wertpapiere: [wp], bewertungen: [bw] })))
+    const d = await bestandLaden()
+    expect(d.wertpapiere).toEqual([wp])
+    expect(d.bewertungen).toEqual([bw])
+  })
+
+    it('Werte', async () => {
     await wertSetzen('sync.basis', { a: 1 })
     expect(await wert('sync.basis')).toEqual({ a: 1 })
     expect(await wert('gibtsnicht')).toBeUndefined()

@@ -220,3 +220,39 @@ describe('Abgleich – Konten', () => {
     expect(z.geloescht.T).toBe(JETZT)
   })
 })
+
+describe('Abgleich – Depot', () => {
+  const papier = (kennung: string, name: string) => ({
+    kennung, depot: 'D', name, isin: null, wkn: null, art: 'etf' as const, waehrung: 'EUR', farbe: '#AF52DE', archiviert: false, erstelltAm: 0,
+  })
+  const wert = (wp: string, datum: number, cent: number) => ({
+    kennung: `${wp}|${datum}`, wertpapier: wp, datum, wert: cent, stueck: null, kurs: null, quelle: 'hand' as const,
+  })
+
+  it('führt Wertpapiere und Bewertungen beider Seiten zusammen', () => {
+    const basis = stand([], { wertpapiere: { W: papier('W', 'World') } })
+    const lokal = stand([], { wertpapiere: { W: { ...papier('W', 'MSCI World') } }, bewertungen: { 'W|1': wert('W', 1, 1000) } })
+    const datei = stand([], { wertpapiere: { W: papier('W', 'World'), A: papier('A', 'Apple') }, bewertungen: { 'W|2': wert('W', 2, 1200) } })
+    const z = zusammenfuehren(basis, lokal, datei, true, JETZT)
+    expect(z.wertpapiere!.W.name).toBe('MSCI World')
+    expect(Object.keys(z.wertpapiere!).sort()).toEqual(['A', 'W'])
+    expect(Object.keys(z.bewertungen!).sort()).toEqual(['W|1', 'W|2'])
+  })
+
+  it('verliert kein Depot, wenn eine ältere App-Version die Datei geschrieben hat', () => {
+    const lokal = stand([], { wertpapiere: { W: papier('W', 'World') }, bewertungen: { 'W|1': wert('W', 1, 1000) } })
+    const alteDatei = stand()
+    delete alteDatei.wertpapiere
+    delete alteDatei.bewertungen
+    const z = zusammenfuehren(lokal, lokal, alteDatei, true, JETZT)
+    expect(Object.keys(z.wertpapiere!)).toEqual(['W'])
+    expect(Object.keys(z.bewertungen!)).toEqual(['W|1'])
+  })
+
+  it('löscht eine Bewertung per Grabstein', () => {
+    const basis = stand([], { bewertungen: { 'W|1': wert('W', 1, 1000) } })
+    const z = zusammenfuehren(basis, stand(), basis, true, JETZT)
+    expect(z.bewertungen).toEqual({})
+    expect(z.geloescht['W|1']).toBe(JETZT)
+  })
+})
