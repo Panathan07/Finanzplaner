@@ -3,14 +3,19 @@
  * der App, typische Bank-Kategorien werden vorab angelegt), doppelte Buchungen und Buchungen aus
  * Daueraufträgen erkennen.
  */
-import { anzeigeTitel, FALLBACK, neueKennung, type Buchung, type BuchungsTyp, type Dauerauftrag, type Einheit, type Kategorie, type Zeitpunkt } from '../../daten/modelle'
+import {
+  anzeigeTitel, BARGELD, FALLBACK, GIROKONTO, istUmbuchung, kontoVon, neueKennung, UMBUCHUNG,
+  type Buchung, type BuchungsTyp, type Dauerauftrag, type Einheit, type Kategorie, type Konto, type Zeitpunkt,
+} from '../../daten/modelle'
 import type { Cent } from '../geld'
 import { tagesAnfang } from '../datum'
 import { termine } from '../planer'
 import { freieFarbe } from '../kategorien'
 import { normalisiert, THEMEN, themaPasstZu, verlaufAus, vorschlagen, type Thema } from '../vorschlag'
+import { artVon, istSparkonto, kontoName, wirkung } from '../konten'
 import { notizFuer, titelFuer } from './bereinigen'
-import type { BankDatei } from './sparkasse'
+import { nummerNormal } from './erkennung'
+import type { BankDatei, Bankumsatz } from './sparkasse'
 
 /** sicher: aus deinen früheren Buchungen · wahrscheinlich: Stichwort/Name · pruefen: „Sonstiges“ */
 export type Sicherheit = 'sicher' | 'wahrscheinlich' | 'pruefen'
@@ -53,7 +58,27 @@ export interface Posten {
   bezug: AuftragsBezug | null
   /** daraus einen neuen Dauerauftrag anlegen */
   neuerAuftrag: NeuerAuftrag | null
+  /** eigenes Konto, auf dem der Umsatz passiert ist (Kennung) */
+  konto: string
+  /** Typ, Kategorie und Sicherheit als normale Buchung – zum Zurückschalten, wenn keine Umbuchung */
+  normal: { typ: BuchungsTyp; kategorie: string; sicherheit: Sicherheit }
+  /** warum als Umbuchung erkannt (Anzeige) */
+  umbuchungGrund?: string
+  /** Nur im Speicher: Kontonummern des eigenen Kontos und der Gegenseite (für die Kontoerkennung, nie gespeichert) */
+  nummern: { konto: string; gegen: string }
 }
+
+/** Konten für den Import: welches eigene Konto zu einem Umsatz gehört, welche Gegenkonten eigene sind */
+export interface KontoKontext {
+  /** alle Konten (inkl. der beim Import neu angelegten) */
+  konten: Konto[]
+  /** Kennung des Kontos, von dem der Umsatz stammt (aus dem Auftragskonto) */
+  kontoVon: (u: Bankumsatz) => string
+  /** Kontonummer (vereinheitlicht) → Kennung eines eigenen Kontos */
+  eigene: ReadonlyMap<string, string>
+}
+
+const NUR_GIRO: KontoKontext = { konten: [], kontoVon: () => GIROKONTO, eigene: new Map() }
 
 export interface BankVorschau {
   posten: Posten[]
@@ -70,6 +95,8 @@ export interface BankVorschau {
   auftraege: Dauerauftrag[]
   /** vorhandene Buchungen aus Daueraufträgen, die noch keinem Umsatz zugeordnet sind */
   auftragsBuchungen: Buchung[]
+  /** Konten für Umbuchungen */
+  konten: Konto[]
 }
 
 interface Bestand {
@@ -163,9 +190,6 @@ export function kategorieFuer(
 
 // MARK: - Vorschau
 
-const schluessel = (b: Pick<Buchung, 'datum' | 'typ' | 'betrag' | 'titel'>) =>
-  `${tagesAnfang(b.datum)}|${b.typ}|${b.betrag}|${normalisiert(b.titel)}`
-
 const datumKurz = (t: Zeitpunkt) => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })
 
 /**
@@ -197,82 +221,209 @@ function passtZumAuftrag(geplant: Buchung, bank: Buchung, alle: readonly Buchung
   return alle.some((b) => b.dauerauftragID === geplant.dauerauftragID && normalisiert(b.titel) === name)
 }
 
-export function bankVorschau(datei: BankDatei, bestand: Bestand, jetzt: Zeitpunkt = Date.now()): BankVorschau {
+// MARK: - Umbuchungen
+
+const UMBUCHUNG_WORT = /umbuchung|[üu]bertrag|sparen|sparplan|sparrate|tagesgeld|sparkonto|r[üu]cklage/i
+const ABHEBUNG = /bargeld|geldautomat|auszahlung/i
+const ERTRAG = /zins|steuer|abschluss|entgelt|geb[üu]hr|pr[äa]mie/i
+
+/** Umbuchung zwischen eigenen Konten aus Sicht des Kontos `konto`: Abfluss → nach `gegen`, Zufluss → von `gegen` */
+function alsUmbuchung(b: Buchung, konto: string, abfluss: boolean, gegen: string): Buchung {
+  const von = abfluss ? konto : gegen
+  const nach = abfluss ? gegen : konto
+  const { konto: _k, gegenkonto: _g, ...rest } = b
+  return { ...rest, typ: 'Ausgabe', kategorie: UMBUCHUNG, ...(von !== GIROKONTO ? { konto: von } : {}), gegenkonto: nach }
+}
+
+/** Normale Buchung auf dem Konto (ohne Umbuchung) */
+function alsNormal(b: Buchung, konto: string, typ: BuchungsTyp, kategorie: string): Buchung {
+  const { konto: _k, gegenkonto: _g, ...rest } = b
+  return { ...rest, typ, kategorie, ...(konto !== GIROKONTO ? { konto } : {}) }
+}
+
+/** Gelernte Umbuchungen: Konto|Richtung|Bezeichnung → anderes Konto */
+function umbuchungenGelernt(buchungen: readonly Buchung[]): Map<string, string> {
+  const m = new Map<string, string>()
+  for (const b of buchungen) {
+    if (!istUmbuchung(b)) continue
+    const name = normalisiert(b.titel)
+    if (name === '') continue
+    m.set(`${kontoVon(b)}|-|${name}`, b.gegenkonto!)
+    m.set(`${b.gegenkonto}|+|${name}`, kontoVon(b))
+  }
+  return m
+}
+
+/** Ist der Umsatz eine Umbuchung zwischen eigenen Konten? Gegenkonto (Kennung) mit Grund – oder null */
+function umbuchungErkennen(
+  u: Bankumsatz, konto: string, titel: string, ctx: KontoKontext, gelernt: Map<string, string>,
+): { gegen: string; grund: string; sicherheit: Sicherheit } | null {
+  const andere = ctx.konten.filter((k) => k.kennung !== konto && !k.archiviert)
+  const gibt = (kennung: string) => andere.some((k) => k.kennung === kennung)
+  const abfluss = u.betrag < 0
+  // 1. Gegenkonto ist ein eigenes Konto (Kontonummer wiedererkannt)
+  const eigen = u.gegenkonto ? ctx.eigene.get(nummerNormal(u.gegenkonto)) : undefined
+  if (eigen && eigen !== konto) return { gegen: eigen, grund: `Gegenkonto ist dein Konto „${kontoName(eigen, ctx.konten)}“`, sicherheit: 'sicher' }
+  // 2. Wie bei früheren Umbuchungen mit derselben Bezeichnung
+  const frueher = gelernt.get(`${konto}|${abfluss ? '-' : '+'}|${normalisiert(titel)}`)
+  if (frueher && gibt(frueher)) return { gegen: frueher, grund: 'wie bei früheren Umbuchungen', sicherheit: 'sicher' }
+  const art = artVon(konto, ctx.konten)
+  // 3. Abhebung am Geldautomaten → Bargeld
+  if (abfluss && art === 'giro' && ABHEBUNG.test(u.buchungstext) && gibt(BARGELD)) {
+    return { gegen: BARGELD, grund: 'Abhebung', sicherheit: 'sicher' }
+  }
+  // 4. Auf dem Tagesgeld ist (außer Zinsen und Gebühren) fast alles eine Umbuchung vom/zum Girokonto
+  if (istSparkonto(art) && !ERTRAG.test(`${u.buchungstext} ${u.zweck}`)) {
+    const alltag = andere.filter((k) => k.art === 'giro')
+    if (alltag.length === 1) return { gegen: alltag[0].kennung, grund: 'Bewegung auf dem Sparkonto', sicherheit: 'wahrscheinlich' }
+  }
+  // 5. Stichwort (Übertrag, Sparrate …) und genau ein passendes Konto
+  if (UMBUCHUNG_WORT.test(`${u.buchungstext} ${u.zweck} ${titel}`)) {
+    const ziele = andere.filter((k) => k.art !== 'bar' && istSparkonto(k.art) !== istSparkonto(art))
+    if (ziele.length === 1) return { gegen: ziele[0].kennung, grund: 'Stichwort im Verwendungszweck', sicherheit: 'wahrscheinlich' }
+  }
+  return null
+}
+
+/** Konten, mit denen der Posten eine Umbuchung sein kann */
+export function umbuchungsZiele(vorschau: BankVorschau, p: Posten): Konto[] {
+  return vorschau.konten.filter((k) => k.kennung !== p.konto && !k.archiviert)
+}
+
+/**
+ * Posten als Umbuchung mit `gegen` markieren (null = normale Buchung) – auch alle gleichnamigen neuen Posten
+ * desselben Kontos in derselben Richtung.
+ */
+export function umbuchungSetzen(posten: readonly Posten[], nr: number, gegen: string | null): Posten[] {
+  const ziel = posten.find((p) => p.nr === nr)
+  if (!ziel) return [...posten]
+  const name = normalisiert(ziel.buchung.titel)
+  return posten.map((p) => {
+    const gruppe = p.nr === nr || (p.konto === ziel.konto && p.normal.typ === ziel.normal.typ && p.status === 'neu'
+      && !p.bezug && normalisiert(p.buchung.titel) === name)
+    if (!gruppe) return p
+    const abfluss = p.normal.typ === 'Ausgabe'
+    if (gegen === null) {
+      return { ...p, buchung: alsNormal(p.buchung, p.konto, p.normal.typ, p.normal.kategorie), sicherheit: p.normal.sicherheit, umbuchungGrund: undefined }
+    }
+    return { ...p, buchung: alsUmbuchung(p.buchung, p.konto, abfluss, gegen), sicherheit: 'sicher', umbuchungGrund: undefined, neuerAuftrag: null }
+  })
+}
+
+// MARK: - Vorschau
+
+export function bankVorschau(datei: BankDatei, bestand: Bestand, jetzt: Zeitpunkt = Date.now(), ctx: KontoKontext = NUR_GIRO): BankVorschau {
   const { liste: kategorien, neu: neueKategorien } = bankStandardErgaenzen(bestand.kategorien)
   const verlauf = verlaufAus(bestand.buchungen, jetzt)
+  const gelernt = umbuchungenGelernt(bestand.buchungen)
 
-  // Vorhandene Buchungen zum Abgleich
+  // Vorhandene Buchungen zum Abgleich – je betroffenem Konto (Umbuchungen betreffen zwei)
   const vorhanden = new Map<string, Buchung[]>()
   for (const b of bestand.buchungen) {
-    const k = schluessel(b)
-    vorhanden.set(k, [...(vorhanden.get(k) ?? []), b])
+    for (const k of istUmbuchung(b) ? [kontoVon(b), b.gegenkonto!] : [kontoVon(b)]) {
+      const s = `${k}|${tagesAnfang(b.datum)}|${wirkung(b, k)}|${normalisiert(b.titel)}`
+      vorhanden.set(s, [...(vorhanden.get(s) ?? []), b])
+    }
   }
   const ausAuftraegen = bestand.buchungen.filter((b) => b.dauerauftragID !== null)
+  /** schon einem Umsatz zugeordnet – je Konto, denn eine Umbuchung erscheint in beiden Kontoauszügen */
   const vergeben = new Set<string>()
+  const genutzt = new Set<string>()
   const auftragName = new Map(bestand.auftraege.map((a) => [a.kennung, anzeigeTitel(a)]))
   const auftraegeNach = new Map(bestand.auftraege.map((a) => [a.kennung, a]))
+  /** in diesem Import schon als Umbuchung vorgesehen (für die Gegenbuchung im anderen Konto derselben Datei) */
+  const importUmbuchungen: Buchung[] = []
 
   const posten: Posten[] = datei.umsaetze
     .slice()
     .sort((a, b) => a.datum - b.datum)
-    .map((u, nr) => {
+    .map((u, nr): Posten => {
+      const konto = ctx.kontoVon(u)
+      const nummern = { konto: u.auftragskonto ?? '', gegen: u.gegenkonto ?? '' }
       const typ: BuchungsTyp = u.betrag < 0 ? 'Ausgabe' : 'Einnahme'
       const titel = titelFuer(u)
       const notiz = notizFuer(u.zweck, titel)
       const { kategorie, sicherheit } = kategorieFuer(titel, notiz, u.buchungstext, typ, verlauf, kategorien)
-      const buchung: Buchung = {
+      const normal = { typ, kategorie, sicherheit }
+      const buchung: Buchung = alsNormal({
         kennung: neueKennung(), titel, betrag: Math.abs(u.betrag), datum: tagesAnfang(u.datum), typ, kategorie, notiz,
         wiederkehrend: false, dauerauftragID: null,
-      }
+      }, konto, typ, kategorie)
+      const basis = { nr, konto, normal, nummern, bezug: null, neuerAuftrag: null }
+      /** Wirkung einer vorhandenen Buchung auf dieses Konto – passt, wenn sie gleich dem Umsatz ist */
+      const w = (b: Buchung) => wirkung(b, konto)
+      const frei = (b: Buchung) => !vergeben.has(`${konto}|${b.kennung}`)
+      const belegen = (b: Buchung) => { vergeben.add(`${konto}|${b.kennung}`); genutzt.add(b.kennung) }
 
       // 1. Genau diese Buchung gibt es schon (z. B. vom letzten Import)
-      const gleich = (vorhanden.get(schluessel(buchung)) ?? []).find((b) => !vergeben.has(b.kennung))
+      const gleich = (vorhanden.get(`${konto}|${buchung.datum}|${u.betrag}|${normalisiert(titel)}`) ?? []).find(frei)
       if (gleich) {
-        vergeben.add(gleich.kennung)
-        return { nr, buchung, status: 'doppelt', sicherheit, aktiv: false, hinweis: 'Schon vorhanden', bezug: null, neuerAuftrag: null }
+        belegen(gleich)
+        return { ...basis, buchung, status: 'doppelt', sicherheit, aktiv: false, hinweis: 'Schon vorhanden' }
       }
 
-      // 2. Vom Dauerauftrag schon eingetragen: gleicher Typ und Betrag, bis ±5 Tage –
+      // 2. Vom Dauerauftrag schon eingetragen: gleiche Wirkung aufs Konto, bis ±5 Tage –
       //    oder bis zu einem halben Monat, wenn Name oder Kategorie zum Auftrag passen (Abbuchung ein paar Tage später)
       const abstand = (b: Buchung) => Math.abs(tagesAnfang(b.datum) - buchung.datum)
       const naheGenug = (b: Buchung) => abstand(b) <= 5 * TAG
         || (abstand(b) <= fenster(auftraegeNach.get(b.dauerauftragID!)) && passtZumAuftrag(b, buchung, bestand.buchungen))
       const naechster = (liste: Buchung[]) => liste.sort((x, y) => abstand(x) - abstand(y))[0]
-      const treffer = naechster(ausAuftraegen.filter((b) => !vergeben.has(b.kennung) && b.typ === typ && b.betrag === buchung.betrag && naheGenug(b)))
+      const treffer = naechster(ausAuftraegen.filter((b) => frei(b) && w(b) === u.betrag && naheGenug(b)))
       if (treffer) {
-        vergeben.add(treffer.kennung)
+        belegen(treffer)
         const name = auftragName.get(treffer.dauerauftragID!) ?? anzeigeTitel(treffer)
-        return { nr, buchung, status: 'dauerauftrag', sicherheit, aktiv: false, hinweis: `Gehört zum Dauerauftrag „${name}“`, bezug: null, neuerAuftrag: null }
+        return { ...basis, buchung, status: 'dauerauftrag', sicherheit, aktiv: false, hinweis: `Gehört zum Dauerauftrag „${name}“` }
       }
 
       // 3. Passt zu einem Dauerauftrag, nur der Betrag ist anders (Preiserhöhung, neue Miete …) – gleiches Zeitfenster
-      const anders = naechster(ausAuftraegen.filter((b) => !vergeben.has(b.kennung) && b.typ === typ && b.betrag !== buchung.betrag
+      const anders = naechster(ausAuftraegen.filter((b) => frei(b) && Math.sign(w(b)) === Math.sign(u.betrag) && w(b) !== u.betrag
         && abstand(b) <= Math.max(5 * TAG, fenster(auftraegeNach.get(b.dauerauftragID!)))
         && passtZumAuftrag(b, buchung, bestand.buchungen)))
       const auftrag = anders && bestand.auftraege.find((a) => a.kennung === anders.dauerauftragID)
       if (anders && auftrag) {
-        vergeben.add(anders.kennung)
+        belegen(anders)
         return {
-          nr, buchung: { ...buchung, kategorie: auftrag.kategorie }, status: 'betrag', sicherheit: 'sicher', aktiv: true,
+          ...basis, buchung: wieAuftrag(buchung, auftrag), status: 'betrag', sicherheit: 'sicher', aktiv: true,
           hinweis: `Eingetragen waren ${euroKurz(anders.betrag)} am ${datumKurz(anders.datum)}`,
           bezug: { kennung: auftrag.kennung, titel: anzeigeTitel(auftrag), ersetzt: anders.kennung, betragAlt: auftrag.betrag, anpassen: true, automatisch: true },
-          neuerAuftrag: null,
         }
       }
 
-      // 4. Gleicher Betrag am selben oder nächsten Tag, aber anderer Name – vielleicht von Hand eingetragen
-      const aehnlich = bestand.buchungen.find((b) => !vergeben.has(b.kennung) && b.typ === typ && b.betrag === buchung.betrag
-        && Math.abs(tagesAnfang(b.datum) - buchung.datum) <= TAG)
+      // 4. Gleiche Wirkung am selben oder nächsten Tag, aber anderer Name – vielleicht von Hand eingetragen.
+      //    Eine schon eingetragene Umbuchung (z. B. vom anderen Konto) darf bis zu 3 Tage abweichen.
+      const aehnlich = bestand.buchungen.find((b) => frei(b) && w(b) === u.betrag
+        && abstand(b) <= (istUmbuchung(b) ? 3 * TAG : TAG))
       if (aehnlich) {
-        vergeben.add(aehnlich.kennung)
+        belegen(aehnlich)
+        if (istUmbuchung(aehnlich)) {
+          return {
+            ...basis, buchung: alsUmbuchung(buchung, konto, u.betrag < 0, u.betrag < 0 ? aehnlich.gegenkonto! : kontoVon(aehnlich)),
+            status: 'doppelt', sicherheit: 'sicher', aktiv: false,
+            hinweis: `Umbuchung „${anzeigeTitel(aehnlich)}“ vom ${datumKurz(aehnlich.datum)} ist schon eingetragen`,
+          }
+        }
         return {
-          nr, buchung, status: 'aehnlich', sicherheit, aktiv: false,
+          ...basis, buchung, status: 'aehnlich', sicherheit, aktiv: false,
           hinweis: `Vielleicht schon eingetragen: „${anzeigeTitel(aehnlich)}“ am ${datumKurz(aehnlich.datum)}`,
-          bezug: null, neuerAuftrag: null,
         }
       }
 
-      return { nr, buchung, status: 'neu', sicherheit, aktiv: true, bezug: null, neuerAuftrag: null }
+      // 5. Umbuchung zwischen eigenen Konten?
+      const um = umbuchungErkennen(u, konto, titel, ctx, gelernt)
+      if (um) {
+        const b = alsUmbuchung(buchung, konto, u.betrag < 0, um.gegen)
+        // Gegenbuchung derselben Umbuchung aus dem anderen Konto derselben Datei
+        const spiegel = importUmbuchungen.find((x) => kontoVon(x) === kontoVon(b) && x.gegenkonto === b.gegenkonto
+          && x.betrag === b.betrag && Math.abs(x.datum - b.datum) <= 3 * TAG)
+        if (spiegel) {
+          importUmbuchungen.splice(importUmbuchungen.indexOf(spiegel), 1)
+          return { ...basis, buchung: b, status: 'doppelt', sicherheit: 'sicher', aktiv: false, hinweis: 'Gegenbuchung – die Umbuchung steht schon beim anderen Konto' }
+        }
+        importUmbuchungen.push(b)
+        return { ...basis, buchung: b, status: 'neu', sicherheit: um.sicherheit, aktiv: true, umbuchungGrund: um.grund }
+      }
+
+      return { ...basis, buchung, status: 'neu', sicherheit, aktiv: true }
     })
 
   const daten = datei.umsaetze.map((u) => u.datum)
@@ -286,8 +437,16 @@ export function bankVorschau(datei: BankDatei, bestand: Bestand, jetzt: Zeitpunk
     fremdwaehrung: datei.fremdwaehrung,
     fehlerhafteZeilen: datei.fehlerhafteZeilen,
     auftraege: bestand.auftraege,
-    auftragsBuchungen: ausAuftraegen.filter((b) => !vergeben.has(b.kennung)),
+    auftragsBuchungen: ausAuftraegen.filter((b) => !genutzt.has(b.kennung)),
+    konten: ctx.konten,
   }
+}
+
+/** Buchung bekommt Kategorie (bzw. bei Umbuchungs-Aufträgen die Konten) des Dauerauftrags */
+function wieAuftrag(b: Buchung, a: Dauerauftrag): Buchung {
+  if (!istUmbuchung(a)) return { ...b, kategorie: a.kategorie }
+  const { konto: _k, gegenkonto: _g, ...rest } = b
+  return { ...rest, typ: 'Ausgabe', kategorie: UMBUCHUNG, ...(a.konto ? { konto: a.konto } : {}), gegenkonto: a.gegenkonto }
 }
 
 // MARK: - Dauerauftrag zuordnen / anlegen
@@ -298,10 +457,11 @@ function spielraum(a: Pick<Dauerauftrag, 'intervall' | 'einheit'>): number {
   return Math.max(3, Math.floor(tage / 2)) * TAG
 }
 
-/** Daueraufträge, zu denen der Posten von Hand zugeordnet werden kann (gleicher Typ und gleiche Kategorie) */
+/** Daueraufträge, zu denen der Posten von Hand zugeordnet werden kann (gleicher Typ und gleiche Kategorie bzw. gleiche Umbuchung) */
 export function passendeAuftraege(vorschau: BankVorschau, p: Posten): Dauerauftrag[] {
   if (p.status !== 'neu' && p.status !== 'aehnlich' && !(p.bezug && !p.bezug.automatisch)) return []
-  return vorschau.auftraege.filter((a) => a.typ === p.buchung.typ && a.kategorie === p.buchung.kategorie)
+  return vorschau.auftraege.filter((a) => a.typ === p.buchung.typ && a.kategorie === p.buchung.kategorie
+    && (!istUmbuchung(a) || (kontoVon(a) === kontoVon(p.buchung) && a.gegenkonto === p.buchung.gegenkonto)))
 }
 
 /**
@@ -323,7 +483,7 @@ export function auftragZuordnen(vorschau: BankVorschau, posten: readonly Posten[
       ...p,
       aktiv: true,
       sicherheit: 'sicher',
-      buchung: { ...p.buchung, kategorie: a.kategorie },
+      buchung: wieAuftrag(p.buchung, a),
       neuerAuftrag: null,
       bezug: {
         kennung, titel: anzeigeTitel(a), ersetzt: naechste?.kennung ?? null, betragAlt: a.betrag,

@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { standardKategorien } from '../kategorien'
-import type { Buchung, Dauerauftrag } from '../../daten/modelle'
+import { GIROKONTO, type Buchung, type Dauerauftrag, type Konto } from '../../daten/modelle'
+import { neuesKonto } from '../konten'
+import { erkennungMerken, kontenErkennen } from './erkennung'
 import { istSparkasseExport, sparkasseLesen } from './sparkasse'
 import { notizFuer, persoenlichesEntfernen, titelFuer } from './bereinigen'
-import { aboMoeglich, auftragZuordnen, bankUebernehmen, bankVorschau, neuenAuftragSetzen, passendeAuftraege, rhythmusSchaetzen } from './zuordnen'
+import {
+  aboMoeglich, auftragZuordnen, bankUebernehmen, bankVorschau, neuenAuftragSetzen, passendeAuftraege, rhythmusSchaetzen,
+  umbuchungSetzen, umbuchungsZiele, type KontoKontext,
+} from './zuordnen'
 import { faelligeBuchungen } from '../planer'
 
 // Erfundene Daten im Format „CSV-CAMT V2“ (alle IBANs/Namen ausgedacht)
@@ -258,5 +263,100 @@ describe('Daueraufträge beim Bank-Import', () => {
     expect(rhythmusSchaetzen([tag(1, 1), tag(8, 1), tag(15, 1)])).toEqual({ intervall: 1, einheit: 'wochen' })
     expect(rhythmusSchaetzen([tag(1, 1), tag(1, 4), tag(1, 7)])).toEqual({ intervall: 3, einheit: 'monate' })
     expect(rhythmusSchaetzen([tag(1, 1)])).toEqual({ intervall: 1, einheit: 'monate' })
+  })
+})
+
+// MARK: - Konten und Umbuchungen (erfundene Nummern)
+
+const GIRO_NR = 'DE02120300000000202051'
+const TG_NR = 'DE44500105175407324931'
+const FREMD_NR = 'DE89370400440532013000'
+const umsatz = (konto: string, tag: string, text: string, zweck: string, wer: string, betrag: string, gegen: string) =>
+  [konto, tag, tag, text, zweck, '', '', '', '', '', '', wer, gegen, '', betrag, 'EUR', 'Umsatz gebucht'].map((f) => `"${f}"`).join(';')
+
+describe('Konten beim Import', () => {
+  const kategorien = standardKategorien()
+  const tg: Konto = { ...neuesKonto('tagesgeld', 'Tagesgeld', 0), kennung: 'TG' }
+  const bar: Konto = neuesKonto('bar', undefined, 0)
+  const giro: Konto = neuesKonto('giro', undefined, 0)
+  const ctx = (konten: Konto[]): KontoKontext => ({
+    konten,
+    kontoVon: (u) => (u.auftragskonto === TG_NR ? 'TG' : GIROKONTO),
+    eigene: new Map([[GIRO_NR, GIROKONTO], [TG_NR, 'TG']]),
+  })
+  const DATEI = [
+    KOPF,
+    umsatz(GIRO_NR, '01.12.26', 'UEBERWEISUNG', 'Sparen Dezember', 'Max Beispiel', '-300,00', TG_NR),
+    umsatz(TG_NR, '02.12.26', 'GUTSCHR. UEBERWEISUNG', 'Sparen Dezember', 'Max Beispiel', '300,00', GIRO_NR),
+    umsatz(TG_NR, '05.12.26', 'ABSCHLUSS', 'Zinsen', '', '12,50', ''),
+    umsatz(GIRO_NR, '06.12.26', 'BARGELDAUSZAHLUNG', 'GA Sparkasse', '', '-50,00', ''),
+    umsatz(GIRO_NR, '07.12.26', 'KARTENZAHLUNG', 'Einkauf', 'REWE Markt', '-20,00', FREMD_NR),
+  ].join('\r\n')
+
+  it('liest die Kontonummern nur in den Speicher', () => {
+    const d = sparkasseLesen(DATEI, jetzt)
+    expect(d.umsaetze[0]).toMatchObject({ auftragskonto: GIRO_NR, gegenkonto: TG_NR })
+  })
+
+  it('erkennt Umbuchungen, Gegenbuchung, Zinsen aufs Tagesgeld und Abhebung', () => {
+    const v = bankVorschau(sparkasseLesen(DATEI, jetzt), { buchungen: [], auftraege: [], kategorien }, jetzt, ctx([giro, tg, bar]))
+    const [spar, gegen, zinsen, abheben, rewe] = v.posten
+    expect(spar.buchung).toMatchObject({ typ: 'Ausgabe', kategorie: 'Umbuchung', gegenkonto: 'TG', betrag: 30000 })
+    expect(spar.buchung.konto).toBeUndefined()
+    expect(spar).toMatchObject({ status: 'neu', aktiv: true, sicherheit: 'sicher' })
+    expect(gegen).toMatchObject({ status: 'doppelt', aktiv: false, konto: 'TG' })
+    expect(zinsen.buchung).toMatchObject({ typ: 'Einnahme', kategorie: 'Zinsen & Dividenden', konto: 'TG' })
+    expect(zinsen.buchung.gegenkonto).toBeUndefined()
+    expect(abheben.buchung).toMatchObject({ kategorie: 'Umbuchung', gegenkonto: 'BARGELD' })
+    expect(rewe.buchung).toMatchObject({ typ: 'Ausgabe', kategorie: 'Lebensmittel' })
+    // Kontonummern stecken nirgends in den Buchungen
+    expect(JSON.stringify(v.posten.map((p) => p.buchung))).not.toMatch(/DE\d{20}/)
+
+    // Übernehmen → Umbuchung und Zinsen landen auf den richtigen Konten
+    const u = bankUebernehmen({ buchungen: [], auftraege: [], kategorien }, v, v.posten)
+    expect(u.buchungen.filter((b) => b.kategorie === 'Umbuchung').map((b) => b.gegenkonto).sort()).toEqual(['BARGELD', 'TG'])
+    // Nochmal importieren: alles schon da (auch die Gegenbuchung im Tagesgeld)
+    const nochmal = bankVorschau(sparkasseLesen(DATEI, jetzt), { buchungen: u.buchungen, auftraege: [], kategorien: u.kategorien }, jetzt, ctx([giro, tg, bar]))
+    expect(nochmal.posten.map((p) => p.status)).toEqual(['doppelt', 'doppelt', 'doppelt', 'doppelt', 'doppelt'])
+  })
+
+  it('Umbuchung von Hand setzen und zurücknehmen', () => {
+    const v = bankVorschau(sparkasseLesen(DATEI, jetzt), { buchungen: [], auftraege: [], kategorien }, jetzt, ctx([giro, tg]))
+    // ohne Bargeld-Konto bleibt die Abhebung eine Ausgabe
+    expect(v.posten[3].buchung.kategorie).toBe('Bargeld')
+    expect(umbuchungsZiele(v, v.posten[4]).map((k) => k.kennung)).toEqual(['TG'])
+    const an = umbuchungSetzen(v.posten, 4, 'TG')
+    expect(an[4].buchung).toMatchObject({ kategorie: 'Umbuchung', gegenkonto: 'TG', typ: 'Ausgabe' })
+    const aus = umbuchungSetzen(an, 4, null)
+    expect(aus[4].buchung).toMatchObject({ kategorie: 'Lebensmittel', typ: 'Ausgabe' })
+    expect(aus[4].buchung.gegenkonto).toBeUndefined()
+  })
+
+  it('Sparrate per Dauerauftrag schon eingetragen; gelernte Umbuchung', () => {
+    const sparrate: Buchung = {
+      kennung: 'S1', titel: 'Sparrate', betrag: 30000, datum: tag(1, 12), typ: 'Ausgabe', kategorie: 'Umbuchung', notiz: '',
+      wiederkehrend: false, dauerauftragID: 'A1', gegenkonto: 'TG',
+    }
+    // Bezeichnung so, wie der Import sie bereinigt
+    const titel = bankVorschau(sparkasseLesen(DATEI, jetzt), { buchungen: [], auftraege: [], kategorien }, jetzt, ctx([giro, tg])).posten[4].buchung.titel
+    const frueher: Buchung = { ...sparrate, kennung: 'F1', titel, datum: tag(1, 10), dauerauftragID: null, betrag: 999 }
+    const auftrag = { kennung: 'A1', titel: 'Sparrate', typ: 'Ausgabe', kategorie: 'Umbuchung', gegenkonto: 'TG', intervall: 1, einheit: 'monate' } as Dauerauftrag
+    const v = bankVorschau(sparkasseLesen(DATEI, jetzt), { buchungen: [sparrate, frueher], auftraege: [auftrag], kategorien }, jetzt, ctx([giro, tg]))
+    // Giro-Seite: vom Dauerauftrag eingetragen; Tagesgeld-Seite: dieselbe Umbuchung → ebenfalls schon da
+    expect(v.posten[0].status).toBe('dauerauftrag')
+    expect(v.posten[1].status).toBe('dauerauftrag')
+    // Der Händler wurde früher als Umbuchung aufs Tagesgeld eingetragen → wieder so vorgeschlagen
+    expect(v.posten[4].buchung).toMatchObject({ kategorie: 'Umbuchung', gegenkonto: 'TG' })
+    expect(v.posten[4].umbuchungGrund).toBe('wie bei früheren Umbuchungen')
+  })
+
+  it('merkt sich Kontonummern nur als gesalzenen Hash und erkennt sie wieder', async () => {
+    const mitNr = await erkennungMerken(tg, TG_NR)
+    expect(mitNr.erkennung).toHaveLength(1)
+    expect(JSON.stringify(mitNr)).not.toContain('5407324931')
+    // zweimal dieselbe Nummer → kein zweiter Eintrag
+    expect((await erkennungMerken(mitNr, ` ${TG_NR.toLowerCase()} `)).erkennung).toHaveLength(1)
+    const treffer = await kontenErkennen([GIRO_NR, TG_NR, FREMD_NR, ''], [giro, mitNr])
+    expect([...treffer]).toEqual([[TG_NR, 'TG']])
   })
 })

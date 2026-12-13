@@ -5,6 +5,7 @@
  */
 import type { Zeitpunkt } from '../../daten/modelle'
 import { betragLesen, datumLesen, tabelleAusText } from '../csv'
+import { nummerNormal } from './erkennung'
 
 export interface Bankumsatz {
   datum: Zeitpunkt
@@ -16,6 +17,12 @@ export interface Bankumsatz {
   zweck: string
   /** z. B. LASTSCHRIFT, KARTENZAHLUNG, LOHN GEHALT */
   buchungstext: string
+  /**
+   * Nur im Speicher (für die Kontoerkennung, werden nie gespeichert): IBAN bzw. Kontonummer des eigenen Kontos
+   * („Auftragskonto“) und der Gegenseite – vereinheitlicht, leer wenn unbekannt
+   */
+  auftragskonto?: string
+  gegenkonto?: string
 }
 
 export interface BankDatei {
@@ -64,6 +71,9 @@ export function sparkasseLesen(text: string, jetzt: Zeitpunkt = Date.now()): Ban
   const iText = s('buchungstext')
   const iWaehrung = s('waehrung', 'währung')
   const iInfo = s('info')
+  const iAuftragskonto = s('auftragskonto')
+  const iGegenkonto = s('kontonummer/iban', 'kontonummer', 'iban')
+  const iBlz = s('blz')
   const format = s('glaeubiger id', 'mandatsreferenz') !== null ? 'CAMT' : 'MT940'
 
   const ergebnis: BankDatei = { format, umsaetze: [], vorgemerkt: 0, fremdwaehrung: 0, fehlerhafteZeilen: [] }
@@ -87,6 +97,10 @@ export function sparkasseLesen(text: string, jetzt: Zeitpunkt = Date.now()): Ban
       gegenseite: feld(zeile, iGegen),
       zweck: feld(zeile, iZweck),
       buchungstext: feld(zeile, iText),
+      auftragskonto: nummerNormal(feld(zeile, iAuftragskonto)),
+      // MT940: Kontonummer + BLZ, CAMT: IBAN
+      gegenkonto: nummerNormal(feld(zeile, iBlz) !== '' && feld(zeile, iGegenkonto) !== ''
+        ? `${feld(zeile, iBlz)}/${feld(zeile, iGegenkonto)}` : feld(zeile, iGegenkonto)),
     })
   }
   return ergebnis
