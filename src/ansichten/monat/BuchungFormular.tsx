@@ -1,21 +1,18 @@
 /** Formular zum Anlegen (buchung = null) oder Bearbeiten einer Buchung – Port von BuchungFormView.swift */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CalendarClock, CircleCheck, Copy, Minus, Pencil, Plus, Sparkles, Trash } from 'lucide-react'
+import { CalendarClock, CircleCheck, Copy, Pencil, Sparkles, Trash } from 'lucide-react'
 import { useDaten, useWert } from '../../daten/DatenKontext'
 import { buchungSichern } from '../../anwendung/buchungen'
 import {
   anzeigeTitel, buchungsTypen, GIROKONTO, istUmbuchung, kontoVon, neueKennung, UMBUCHUNG, type Buchung, type BuchungsTyp,
-  type Dauerauftrag, type Einheit, type EndeArt, type Vorlage, type Zeitpunkt,
+  type Dauerauftrag, type Vorlage, type Zeitpunkt,
 } from '../../daten/modelle'
 import { stueckAusText, stueckText } from '../../logik/depot'
 import { artVon, kontoListe } from '../../logik/konten'
 import { betragBereinigen, betragFuerFeld } from '../../logik/betrag'
-import { ausIsoTag, isoTag, plusJahre, tagesAnfang } from '../../logik/datum'
+import { ausIsoTag, isoTag, tagesAnfang } from '../../logik/datum'
 import { centAusText, euro } from '../../logik/geld'
 import { kategorieAnlegen, listeFuer } from '../../logik/kategorien'
-import {
-  beschreibung, einheitText, endeArtTitel, rhythmusVorlagen, type RhythmusVorlage, type Terminplan,
-} from '../../logik/planer'
 import {
   ABGELEHNT_SCHLUESSEL, abgelehntAlsListe, ablehnen, verlaufAus, vorschlagen, type Grund,
 } from '../../logik/vorschlag'
@@ -27,6 +24,8 @@ import { Sektion, Zeile } from '../../komponenten/Liste'
 import { Sheet } from '../../komponenten/Sheet'
 import { KategorieAuswahl, standardKategorie } from './KategorieAuswahl'
 import { VorlagenLeiste } from './Vorlagen'
+import { planVon, useWiederholung, WiederholungFelder } from './Wiederholung'
+import { DepotFelder, WertpapierWahl } from './DepotFelder'
 import { alsVorlage, tagSetzen, vorlagenSortiert } from '../../logik/monatHilfen'
 import './monat.css'
 
@@ -47,9 +46,7 @@ export function BuchungFormular(props: BuchungFormularProps) {
 
 interface NeuVorschlag { name: string; symbol: string }
 
-const ENDE_ARTEN: EndeArt[] = ['nie', 'datum', 'anzahl']
 type Art = BuchungsTyp | 'Umbuchung'
-const EINHEITEN: Einheit[] = ['tage', 'wochen', 'monate', 'jahre']
 
 function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliessen }: BuchungFormularProps) {
   const { bestand, ausfuehren, buchungenLoeschen, vorlagenSichern, kategorienSetzen } = useDaten()
@@ -98,12 +95,8 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
   const gewinnFalsch = verkauf && gewinnText.trim() !== '' && gewinnBetrag === null
 
   // Wiederholung → legt beim Sichern einen Dauerauftrag an
-  const [wiederholung, setWiederholung] = useState<RhythmusVorlage>('nie')
-  const [intervall, setIntervall] = useState(1)
-  const [einheit, setEinheit] = useState<Einheit>('monate')
-  const [endeArt, setEndeArt] = useState<EndeArt>('nie')
-  const [ende, setEnde] = useState<Zeitpunkt>(() => plusJahre(tagesAnfang(buchung?.datum ?? standardDatum), 1))
-  const [anzahl, setAnzahl] = useState(12)
+  const { wiederholung: w, aendern: wiederholungAendern, vorlageWaehlen } = useWiederholung(buchung?.datum ?? standardDatum)
+  const wiederholung = w.vorlage
 
   const [ladeText, setLadeText] = useState<string | null>(null)
   const [vorlageGespeichert, setVorlageGespeichert] = useState(false)
@@ -125,8 +118,6 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
   /** Etwas eingegeben, das aber keinen gültigen Betrag ergibt – erst nach Verlassen des Feldes zeigen */
   const betragUngueltig = fokus !== 'betrag' && betragText !== '' && betrag === null
   const gehoertZuDauerauftrag = (buchung?.dauerauftragID ?? null) !== null
-
-  const plan: Terminplan = { start: tagesAnfang(datum), intervall, einheit, endeArt, ende, anzahl }
 
   useEffect(() => { if (!buchung) betragFeld.current?.focus() }, [buchung])
 
@@ -252,7 +243,7 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
       const start = tagesAnfang(datum)
       auftrag = {
         kennung: neueKennung(), titel: sauberTitel, betrag, ...felder, ...(depot && papier ? { wertpapier: papier } : {}), notiz,
-        start, intervall, einheit, endeArt, ende, anzahl, pausiert: false, gebuchtBis: start, erstelltAm: Date.now(),
+        ...planVon(w, datum), pausiert: false, gebuchtBis: start, erstelltAm: Date.now(),
       }
     }
     // Buchung, Auftrag und bis heute fällige Termine in einem Schritt
@@ -281,12 +272,6 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
     if (gehoertZuDauerauftrag) text += ' Der Dauerauftrag selbst bleibt bestehen.'
     return text
   })()
-
-  const rhythmusWaehlen = (id: RhythmusVorlage) => {
-    setWiederholung(id)
-    const w = rhythmusVorlagen.find((v) => v.id === id)?.werte
-    if (w) { setIntervall(w[0]); setEinheit(w[1]) }
-  }
 
   return (
     <Sheet
@@ -376,27 +361,11 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
               </select>
             </Feld>
             {papiere.length > 0 && <WertpapierWahl papiere={papiere} wert={papier} setzen={setWertpapier} />}
-            {depot && papier && (
-              <Feld titel="Stück">
-                <input className="zahl feld-zahl" inputMode="decimal" placeholder="optional" aria-label="Stück"
-                  value={stueckFeld} onChange={(e) => setStueckFeld(e.target.value.replace(/[^0-9,.]/g, ''))} />
-              </Feld>
-            )}
-            {verkauf && (
-              <Feld titel={
-                <select className="feld-titel-wahl" value={verlust ? 'v' : 'g'} aria-label="Gewinn oder Verlust" onChange={(e) => setVerlust(e.target.value === 'v')}>
-                  <option value="g">Gewinn laut Abrechnung</option>
-                  <option value="v">Verlust laut Abrechnung</option>
-                </select>
-              }>
-                <span className="konto-betrag">
-                  {verlust && gewinnText !== '' && <span className="rot">−</span>}
-                  <input className="zahl feld-zahl" inputMode="decimal" placeholder="optional" aria-label="Gewinn laut Abrechnung"
-                    value={gewinnText} onChange={(e) => setGewinnText(betragBereinigen(e.target.value))} />
-                  {gewinnText !== '' && <span className="zweit">€</span>}
-                </span>
-              </Feld>
-            )}
+            <DepotFelder
+              stueckZeigen={depot !== null && papier !== null} verkauf={verkauf}
+              stueck={stueckFeld} setStueck={setStueckFeld}
+              gewinn={gewinnText} setGewinn={setGewinnText} verlust={verlust} setVerlust={setVerlust}
+            />
           </>
         ) : (
           <>
@@ -437,53 +406,7 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
           <Zeile><CalendarClock size={20} className="akzent" /> Gehört zu einem Dauerauftrag</Zeile>
         </Sektion>
       ) : (
-        <Sektion
-          fuss={wiederholung !== 'nie'
-            ? `Es wird ein Dauerauftrag angelegt: ${beschreibung(plan)} Weitere Termine werden automatisch eingetragen – verwalten kannst du ihn im Tab „Planung“.`
-            : undefined}
-        >
-          <Feld titel="Wiederholen">
-            <select value={wiederholung} onChange={(e) => rhythmusWaehlen(e.target.value as RhythmusVorlage)}>
-              {rhythmusVorlagen.map((v) => <option key={v.id} value={v.id}>{v.titel}</option>)}
-            </select>
-          </Feld>
-          {wiederholung === 'eigener' && (
-            <>
-              <Zeile>
-                <span className="wachsen">{`Alle ${intervall} ${einheitText[einheit][intervall === 1 ? 0 : 1]}`}</span>
-                <Stepper wert={intervall} setzen={setIntervall} min={1} max={365} />
-              </Zeile>
-              <Zeile>
-                <Segmente werte={EINHEITEN} wert={einheit} setzen={setEinheit} titel={(e) => einheitText[e][1]} />
-              </Zeile>
-            </>
-          )}
-          {wiederholung !== 'nie' && (
-            <>
-              <Feld titel="Endet">
-                <select value={endeArt} onChange={(e) => setEndeArt(e.target.value as EndeArt)}>
-                  {ENDE_ARTEN.map((e) => <option key={e} value={e}>{endeArtTitel[e]}</option>)}
-                </select>
-              </Feld>
-              {endeArt === 'datum' && (
-                <Feld titel="Enddatum">
-                  <input
-                    type="date"
-                    min={isoTag(datum)}
-                    value={isoTag(ende)}
-                    onChange={(e) => { const t = ausIsoTag(e.target.value); if (t !== null) setEnde(Math.max(t, tagesAnfang(datum))) }}
-                  />
-                </Feld>
-              )}
-              {endeArt === 'anzahl' && (
-                <Zeile>
-                  <span className="wachsen">{`Nach ${anzahl} Termin${anzahl === 1 ? '' : 'en'}`}</span>
-                  <Stepper wert={anzahl} setzen={setAnzahl} min={1} max={999} />
-                </Zeile>
-              )}
-            </>
-          )}
-        </Sektion>
+        <WiederholungFelder w={w} datum={datum} aendern={wiederholungAendern} vorlageWaehlen={vorlageWaehlen} />
       )}
 
       <Sektion>
@@ -523,31 +446,5 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
       )}
       <LadeAnzeige text={ladeText} />
     </Sheet>
-  )
-}
-
-/** − / + wie `Stepper` */
-function Stepper({ wert, setzen, min, max }: { wert: number; setzen: (n: number) => void; min: number; max: number }) {
-  return (
-    <span className="monat-stepper">
-      <button type="button" aria-label="Weniger" disabled={wert <= min} onClick={() => setzen(Math.max(min, wert - 1))}><Minus size={16} /></button>
-      <button type="button" aria-label="Mehr" disabled={wert >= max} onClick={() => setzen(Math.min(max, wert + 1))}><Plus size={16} /></button>
-    </span>
-  )
-}
-
-function WertpapierWahl({ papiere, wert, setzen, leer = 'Ohne Zuordnung' }: {
-  papiere: { kennung: string; name: string }[]
-  wert: string | null
-  setzen: (w: string | null) => void
-  leer?: string
-}) {
-  return (
-    <Feld titel="Wertpapier">
-      <select value={wert ?? ''} aria-label="Wertpapier" onChange={(e) => setzen(e.target.value || null)}>
-        <option value="">{leer}</option>
-        {papiere.map((w) => <option key={w.kennung} value={w.kennung}>{w.name}</option>)}
-      </select>
-    </Feld>
   )
 }
