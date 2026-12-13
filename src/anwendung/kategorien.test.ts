@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { FALLBACK, type Buchung, type BuchungsTyp, type Dauerauftrag, type Kategorie, type Vorlage } from '../daten/modelle'
 import {
-  anzahlProKategorie, buchungenText, farbenGleich, kategorieLoeschen, kategorieSpeichern, nameDoppelt, umbenennen,
+  anzahlProKategorie, buchungenText, farbenGleich, kategorieEntfernen, kategorieLoeschen, kategorieSichern, kategorieSpeichern,
+  nameDoppelt, umbenennen,
   verschiebenNach,
 } from './kategorien'
 
@@ -123,5 +124,40 @@ describe('Hilfen', () => {
     expect(farbenGleich('#007AFF', '#027BFE')).toBe(true)
     expect(farbenGleich('#007AFF', '#34C759')).toBe(false)
     expect(farbenGleich('#007AFF', 'kaputt')).toBe(false)
+  })
+})
+
+describe('kategorieSichern / kategorieEntfernen (ein Änderungssatz)', () => {
+  const bestand = {
+    kategorien: liste,
+    buchungen: [buchung('1', 'Miete'), buchung('2', 'Freizeit')],
+    auftraege: [auftrag('a', 'Miete')],
+    vorlagen: [vorlage('v', 'Miete')],
+  }
+
+  it('Umbenennen: Liste und alle betroffenen Einträge zusammen', () => {
+    const r = kategorieSichern(bestand, liste[0], 'Ausgabe', { name: 'Wohnen', symbol: 'house', farbe: '#ff0000' })
+    expect(r.kategorie.name).toBe('Wohnen')
+    expect(r.aenderung.kategorien?.[0].name).toBe('Wohnen')
+    expect(r.aenderung.sichern?.buchungen?.map((b) => [b.kennung, b.kategorie])).toEqual([['1', 'Wohnen']])
+    expect(r.aenderung.sichern?.auftraege?.[0].kategorie).toBe('Wohnen')
+    expect(r.aenderung.sichern?.vorlagen?.[0].kategorie).toBe('Wohnen')
+  })
+
+  it('nur Farbe geändert: nur die Liste', () => {
+    const r = kategorieSichern(bestand, liste[0], 'Ausgabe', { name: 'Miete', symbol: 'tag', farbe: '#ff0000' })
+    expect(r.aenderung.sichern).toBeUndefined()
+    expect(r.aenderung.kategorien?.[0].farbe).toBe('#FF0000')
+  })
+
+  it('Löschen: Einträge wandern nach „Sonstiges“, Kategorie fällt weg', () => {
+    const a = kategorieEntfernen(bestand, liste[0])
+    expect(a.kategorien?.some((k) => k.name === 'Miete')).toBe(false)
+    expect(a.sichern?.buchungen?.map((b) => b.kategorie)).toEqual([FALLBACK])
+    expect(a.sichern?.auftraege?.[0].kategorie).toBe(FALLBACK)
+  })
+
+  it('„Sonstiges“ lässt sich nicht entfernen', () => {
+    expect(kategorieEntfernen(bestand, liste[2])).toEqual({})
   })
 })

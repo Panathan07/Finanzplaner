@@ -17,7 +17,7 @@ import { Sektion, Zeile } from '../../komponenten/Liste'
 import { Feld, ZeilenKnopf } from '../../komponenten/Felder'
 import { KategorieSymbol, Symbol } from '../../komponenten/KategorieSymbol'
 import {
-  farbenGleich, kategorieLoeschen, kategorieSpeichern, nameDoppelt, sauber, umbenennen,
+  farbenGleich, kategorieEntfernen, kategorieSichern, nameDoppelt, sauber,
 } from '../../anwendung/kategorien'
 import './einstellungen.css'
 
@@ -32,7 +32,7 @@ export function KategorieForm({
   schliessen: () => void
   gespeichert?: (name: string) => void
 }) {
-  const { bestand, kategorienSetzen, buchungenSichern, auftraegeSichern, vorlagenSichern } = useDaten()
+  const { bestand, ausfuehren } = useDaten()
   const alle = bestand.kategorien
 
   const [name, setName] = useState(kategorie?.name ?? '')
@@ -76,33 +76,19 @@ export function KategorieForm({
     setSichtbar(ANFANG_SICHTBAR)
   }
 
-  /** Geänderte Buchungen, Daueraufträge und Vorlagen sichern */
-  async function namenUebertragen(alt: string, neu: string) {
-    const u = umbenennen(bestand, typ, alt, neu)
-    if (u.buchungen.length > 0) await buchungenSichern(u.buchungen)
-    if (u.auftraege.length > 0) await auftraegeSichern(u.auftraege)
-    if (u.vorlagen.length > 0) await vorlagenSichern(u.vorlagen)
-  }
-
+  /** Kategorie und – bei Umbenennung – alle betroffenen Einträge in einem Schritt sichern */
   function speichern() {
     if (sauberName === '' || doppelt) return
-    const r = kategorieSpeichern(alle, kategorie, typ, { name: sauberName, symbol, farbe })
-    const fertig = (async () => {
-      await kategorienSetzen(r.liste)
-      if (r.umbenannt) await namenUebertragen(r.umbenannt.alt, r.umbenannt.neu)
-    })()
-    fertig.catch((e) => console.error('Kategorie sichern fehlgeschlagen', e))
+    const r = kategorieSichern(bestand, kategorie, typ, { name: sauberName, symbol, farbe })
+    void ausfuehren(r.aenderung)
     if (!kategorie) gespeichert?.(sauberName)
     schliessen()
   }
 
+  /** Kategorie löschen; ihre Buchungen, Daueraufträge und Vorlagen kommen nach „Sonstiges“ */
   function loeschen() {
     if (!kategorie || istFallback) return
-    const fertig = (async () => {
-      await namenUebertragen(kategorie.name, FALLBACK)
-      await kategorienSetzen(kategorieLoeschen(alle, kategorie.id))
-    })()
-    fertig.catch((e) => console.error('Kategorie löschen fehlgeschlagen', e))
+    void ausfuehren(kategorieEntfernen(bestand, kategorie))
     schliessen()
   }
 

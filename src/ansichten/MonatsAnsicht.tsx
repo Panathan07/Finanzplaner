@@ -5,6 +5,7 @@ import {
   PiggyBank, Plus, SlidersHorizontal, Trash,
 } from 'lucide-react'
 import { useDaten } from '../daten/DatenKontext'
+import { vorlageEintragen } from '../anwendung/buchungen'
 import { GIROKONTO, istUmbuchung, summe, type Buchung, type Dauerauftrag, type Vorlage } from '../daten/modelle'
 import { euro, type Cent } from '../logik/geld'
 import { gleicherMonat, monatsAnfang, monatsEnde, plusMonate } from '../logik/datum'
@@ -23,7 +24,7 @@ import { VorlagenVerwaltung } from './monat/Vorlagen'
 import { KontextMenue, Wischzeile, type MenuePunkt } from './monat/Wischzeile'
 import { EIGENES_WISCHEN, useSeitlichWischen } from '../komponenten/seitlichWischen'
 import {
-  buchungAusVorlage, kategorieSummen, loeschenText, loeschenTitel, monatsTitel, nachTagen, saldo, standardDatum,
+  kategorieSummen, loeschenText, loeschenTitel, monatsTitel, nachTagen, saldo, standardDatum,
   tagesTitel, vorlagenMenueText, vorlagenSortiert,
 } from '../logik/monatHilfen'
 import './monat/monat.css'
@@ -37,7 +38,7 @@ interface FormularZustand {
 const istMac = () => typeof window !== 'undefined' && window.matchMedia?.('(hover: hover) and (pointer: fine)').matches
 
 export function MonatsAnsicht() {
-  const { bestand, buchungenSichern, buchungenLoeschen, vorlagenSichern } = useDaten()
+  const { bestand, ausfuehren, buchungenLoeschen } = useDaten()
   const tabInfo = useTab()
 
   const [monat, setMonat] = useState(() => monatsAnfang(Date.now()))
@@ -126,11 +127,9 @@ export function MonatsAnsicht() {
 
   /** Trägt eine Vorlage ein: mit Betrag sofort, ohne Betrag über das vorausgefüllte Formular. */
   const ausVorlage = (v: Vorlage) => {
-    const genutzt = { ...v, nutzungen: v.nutzungen + 1 }
-    void vorlagenSichern([genutzt])
-    const neu = buchungAusVorlage(genutzt, standardDatum(monat))
-    if (neu) void buchungenSichern([neu])
-    else neueBuchung(genutzt)
+    const r = vorlageEintragen(v, standardDatum(monat))
+    void ausfuehren(r.aenderung)
+    if (!r.buchung) neueBuchung(r.vorlage)
   }
 
   const vorlagenMenueOeffnen = (e: React.MouseEvent<HTMLButtonElement>) => {

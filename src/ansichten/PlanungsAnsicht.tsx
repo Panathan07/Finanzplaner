@@ -5,9 +5,10 @@
 import { useEffect, useRef, useState } from 'react'
 import { CalendarClock, CirclePause, Plus } from 'lucide-react'
 import { useDaten } from '../daten/DatenKontext'
+import { fortsetzenUndEintragen, pausieren } from '../anwendung/dauerauftraege'
 import { anzeigeTitel, type Dauerauftrag } from '../daten/modelle'
 import { euro } from '../logik/geld'
-import { faelligeBuchungen, fortsetzen, istBeendet, rhythmusText, type GeplanterTermin } from '../logik/planer'
+import { istBeendet, rhythmusText, type GeplanterTermin } from '../logik/planer'
 import { Kopf, Leer, Sektion } from '../komponenten/Liste'
 import { Segmente } from '../komponenten/Felder'
 import { Dialog } from '../komponenten/Dialog'
@@ -24,7 +25,7 @@ const ZEITRAEUME = ['1', '3', '6', '12'] as const
 type Zeitraum = (typeof ZEITRAEUME)[number]
 
 export function PlanungsAnsicht() {
-  const { bestand, auftraegeSichern, buchungenSichern } = useDaten()
+  const { bestand, ausfuehren } = useDaten()
   const [ansicht, setAnsicht] = useState<Ansicht>('Daueraufträge')
   const [monateVoraus, setMonateVoraus] = useState<Zeitraum>('3')
   const [formular, setFormular] = useState<{ offen: boolean; auftrag: Dauerauftrag | null }>({ offen: false, auftrag: null })
@@ -47,17 +48,6 @@ export function PlanungsAnsicht() {
     window.addEventListener('keydown', taste)
     return () => window.removeEventListener('keydown', taste)
   }, [formularOffen, tabAktiv])
-
-  async function pausieren(a: Dauerauftrag) {
-    await auftraegeSichern([{ ...a, pausiert: true }])
-  }
-
-  async function fortsetzenUndEintragen(a: Dauerauftrag) {
-    const weiter = fortsetzen(a)
-    const faellig = faelligeBuchungen([weiter], Date.now(), bestand.bewertungen ?? [])          // z. B. ein Termin von heute
-    await auftraegeSichern([faellig.auftraege[0] ?? weiter])
-    if (faellig.buchungen.length > 0) await buchungenSichern(faellig.buchungen)
-  }
 
   return (
     <>
@@ -89,8 +79,8 @@ export function PlanungsAnsicht() {
           knoepfe={[
             { text: 'Bearbeiten', ausfuehren: () => bearbeiten(menue) },
             ...(istBeendet(menue) ? [] : menue.pausiert
-              ? [{ text: 'Fortsetzen', ausfuehren: () => void fortsetzenUndEintragen(menue) }]
-              : [{ text: 'Pausieren', ausfuehren: () => void pausieren(menue) }]),
+              ? [{ text: 'Fortsetzen', ausfuehren: () => void ausfuehren(fortsetzenUndEintragen(bestand, menue)) }]
+              : [{ text: 'Pausieren', ausfuehren: () => void ausfuehren(pausieren(menue)) }]),
           ]}
         />
       )}

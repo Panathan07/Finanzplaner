@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarClock, CircleCheck, Copy, Minus, Pencil, Plus, Sparkles, Trash } from 'lucide-react'
 import { useDaten, useWert } from '../../daten/DatenKontext'
+import { buchungSichern } from '../../anwendung/buchungen'
 import {
   anzeigeTitel, buchungsTypen, GIROKONTO, istUmbuchung, kontoVon, neueKennung, UMBUCHUNG, type Buchung, type BuchungsTyp,
   type Dauerauftrag, type Einheit, type EndeArt, type Vorlage, type Zeitpunkt,
@@ -13,7 +14,7 @@ import { ausIsoTag, isoTag, plusJahre, tagesAnfang } from '../../logik/datum'
 import { centAusText, euro } from '../../logik/geld'
 import { kategorieAnlegen, listeFuer } from '../../logik/kategorien'
 import {
-  beschreibung, einheitText, endeArtTitel, faelligeBuchungen, rhythmusVorlagen, type RhythmusVorlage, type Terminplan,
+  beschreibung, einheitText, endeArtTitel, rhythmusVorlagen, type RhythmusVorlage, type Terminplan,
 } from '../../logik/planer'
 import {
   ABGELEHNT_SCHLUESSEL, abgelehntAlsListe, ablehnen, verlaufAus, vorschlagen, type Grund,
@@ -51,7 +52,7 @@ type Art = BuchungsTyp | 'Umbuchung'
 const EINHEITEN: Einheit[] = ['tage', 'wochen', 'monate', 'jahre']
 
 function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliessen }: BuchungFormularProps) {
-  const { bestand, buchungenSichern, buchungenLoeschen, auftraegeSichern, vorlagenSichern, kategorienSetzen } = useDaten()
+  const { bestand, ausfuehren, buchungenLoeschen, vorlagenSichern, kategorienSetzen } = useDaten()
   const [abgelehntListe, setAbgelehntListe] = useWert<string[]>(ABGELEHNT_SCHLUESSEL, [])
   const vorlagen = useMemo(() => vorlagenSortiert(bestand.vorlagen), [bestand.vorlagen])
 
@@ -241,25 +242,21 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
       konto: konto === GIROKONTO ? null : konto,
       gegenkonto: umbuchung ? gegenkonto : null,
     }
-    let gespeichert: Buchung = buchung
+    const gespeichert: Buchung = buchung
       ? { ...buchung, ...felder, ...depotFelder(), betrag, titel: sauberTitel, datum, notiz, wiederkehrend }
       : { kennung: neueKennung(), titel: sauberTitel, betrag, datum, ...felder, ...depotFelder(), notiz, wiederkehrend, dauerauftragID: null }
-    const weitere: Buchung[] = []
 
     // Wiederholung gewählt → Dauerauftrag anlegen; diese Buchung ist der erste Termin
+    let auftrag: Dauerauftrag | null = null
     if (wiederholung !== 'nie' && !gehoertZuDauerauftrag) {
       const start = tagesAnfang(datum)
-      const auftrag: Dauerauftrag = {
+      auftrag = {
         kennung: neueKennung(), titel: sauberTitel, betrag, ...felder, ...(depot && papier ? { wertpapier: papier } : {}), notiz,
         start, intervall, einheit, endeArt, ende, anzahl, pausiert: false, gebuchtBis: start, erstelltAm: Date.now(),
       }
-      gespeichert = { ...gespeichert, dauerauftragID: auftrag.kennung, wiederkehrend: false }
-      // Liegt das Datum zurück, werden Termine bis heute ergänzt
-      const faellig = faelligeBuchungen([auftrag], Date.now(), bestand.bewertungen ?? [])
-      weitere.push(...faellig.buchungen)
-      await auftraegeSichern([faellig.auftraege[0] ?? auftrag])
     }
-    await buchungenSichern([gespeichert, ...weitere])
+    // Buchung, Auftrag und bis heute fällige Termine in einem Schritt
+    await ausfuehren(buchungSichern(bestand, gespeichert, auftrag))
   }
 
   const speichern = async () => {

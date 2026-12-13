@@ -4,7 +4,7 @@
  * Listen werden nie verändert, sondern neu zurückgegeben.
  */
 import {
-  FALLBACK, neueKennung, type Buchung, type BuchungsTyp, type Dauerauftrag, type Kategorie, type Vorlage,
+  FALLBACK, neueKennung, type Aenderung, type Bestand, type Buchung, type BuchungsTyp, type Dauerauftrag, type Kategorie, type Vorlage,
 } from '../daten/modelle'
 import { farbeAusHex, listeFuer } from '../logik/kategorien'
 
@@ -100,6 +100,36 @@ export function kategorieLoeschen(alle: Kategorie[], id: string): Kategorie[] {
   const k = alle.find((x) => x.id === id)
   if (!k || k.name === FALLBACK) return alle
   return alle.filter((x) => x.id !== id)
+}
+
+/** Umbenennung als Änderungssatz (nur geänderte Einträge) */
+function alsAenderung(u: Umbenennung): Aenderung {
+  return { sichern: { buchungen: u.buchungen, auftraege: u.auftraege, vorlagen: u.vorlagen } }
+}
+
+/**
+ * Formular sichern als EIN Änderungssatz: Kategorienliste und – bei Umbenennung – der neue Name
+ * in allen Buchungen, Daueraufträgen und Vorlagen.
+ */
+export function kategorieSichern(
+  bestand: Pick<Bestand, 'kategorien' | 'buchungen' | 'auftraege' | 'vorlagen'>,
+  bestehend: Kategorie | null,
+  typ: BuchungsTyp,
+  eingabe: KategorieEingabe,
+): { aenderung: Aenderung; kategorie: Kategorie } {
+  const r = kategorieSpeichern(bestand.kategorien, bestehend, typ, eingabe)
+  const u = r.umbenannt ? umbenennen(bestand, typ, r.umbenannt.alt, r.umbenannt.neu) : null
+  return { aenderung: { ...(u ? alsAenderung(u) : {}), kategorien: r.liste }, kategorie: r.kategorie }
+}
+
+/** Kategorie entfernen als EIN Änderungssatz: ihre Einträge wandern nach „Sonstiges“ */
+export function kategorieEntfernen(
+  bestand: Pick<Bestand, 'kategorien' | 'buchungen' | 'auftraege' | 'vorlagen'>,
+  kategorie: Kategorie,
+): Aenderung {
+  if (kategorie.name === FALLBACK) return {}
+  const u = umbenennen(bestand, kategorie.typ, kategorie.name, FALLBACK)
+  return { ...alsAenderung(u), kategorien: kategorieLoeschen(bestand.kategorien, kategorie.id) }
 }
 
 /**

@@ -2,13 +2,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowRightLeft, ChevronRight, Plus, Wallet } from 'lucide-react'
 import { useDaten } from '../daten/DatenKontext'
+import { kategorieUmwandeln } from '../anwendung/depot'
 import { summe, type Konto, type KontoArt } from '../daten/modelle'
 import { euro } from '../logik/geld'
 import { monatsAnfang } from '../logik/datum'
 import { depotStand, dividenden, gespartNachZiel, kontowert, wertFunktion, wertVeraltet, type DepotDaten } from '../logik/depot'
 import {
   ART_SYMBOL, ART_TITEL, ertraege, gesamtVerlauf, gespart, kontoListe, kontoName, sparquote,
-  umwandeln, umwandelVorschlaege, type UmwandelVorschlag,
+  umwandelVorschlaege, type UmwandelVorschlag,
 } from '../logik/konten'
 import { Dialog } from '../komponenten/Dialog'
 import { ZeilenKnopf } from '../komponenten/Felder'
@@ -60,7 +61,7 @@ function Uebersicht({ konten, oeffnen, formular }: {
   oeffnen: (kennung: string) => void
   formular: (f: Formular) => void
 }) {
-  const { bestand, buchungenSichern, auftraegeSichern } = useDaten()
+  const { bestand, ausfuehren } = useDaten()
   const [umwandelnFrage, setUmwandelnFrage] = useState<UmwandelVorschlag | null>(null)
   const jetzt = Date.now()
   const jahr = new Date(jetzt).getFullYear()
@@ -96,9 +97,7 @@ function Uebersicht({ konten, oeffnen, formular }: {
   const vorschlaege = useMemo(() => umwandelVorschlaege(bestand), [bestand])
 
   async function umwandelnAusfuehren(v: UmwandelVorschlag) {
-    const r = umwandeln(bestand, v.kategorie, v.nach)
-    if (r.buchungen.length > 0) await buchungenSichern(r.buchungen)
-    if (r.auftraege.length > 0) await auftraegeSichern(r.auftraege)
+    await ausfuehren(kategorieUmwandeln(bestand, v.kategorie, v.nach))
   }
 
   return (

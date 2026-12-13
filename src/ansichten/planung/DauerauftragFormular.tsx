@@ -4,7 +4,7 @@
  */
 import { useState } from 'react'
 import { useDaten } from '../../daten/DatenKontext'
-import { buchungsTypen, FALLBACK, GIROKONTO, istUmbuchung, kontoVon, neueKennung, UMBUCHUNG, type BuchungsTyp, type Dauerauftrag, type Einheit, type EndeArt } from '../../daten/modelle'
+import { buchungsTypen, FALLBACK, GIROKONTO, istUmbuchung, kontoVon, UMBUCHUNG, type BuchungsTyp, type Dauerauftrag, type Einheit, type EndeArt } from '../../daten/modelle'
 import { wertpapiereVon } from '../../logik/depot'
 import { artVon, kontoListe } from '../../logik/konten'
 import { betragBereinigen, betragFuerFeld } from '../../logik/betrag'
@@ -12,7 +12,7 @@ import { ausIsoTag, isoTag, plusJahre, tagesAnfang } from '../../logik/datum'
 import { centAusText } from '../../logik/geld'
 import { listeFuer } from '../../logik/kategorien'
 import {
-  aufBuchungenAnwenden, beschreibung, einheitText, endeArtTitel, faelligeBuchungen, fortsetzen, naechste, passendeVorlage,
+  aufBuchungenAnwenden, beschreibung, einheitText, endeArtTitel, naechste, passendeVorlage,
   rhythmusVorlagen, termine, type RhythmusVorlage, type Terminplan,
 } from '../../logik/planer'
 import { Sheet } from '../../komponenten/Sheet'
@@ -21,6 +21,7 @@ import { Feld, Schalter, Segmente, ZeilenKnopf } from '../../komponenten/Felder'
 import { Sektion } from '../../komponenten/Liste'
 import { KategorieSymbol, findeKategorie } from '../../komponenten/KategorieSymbol'
 import { LadeAnzeige, zeichnenLassen } from '../../komponenten/LadeAnzeige'
+import { dauerauftragLoeschen, dauerauftragSichern } from '../../anwendung/dauerauftraege'
 import { Stepper } from './Bausteine'
 import './planung.css'
 
@@ -47,7 +48,7 @@ const langesDatum = (t: number) =>
   new Date(t).toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 
 function Formular({ auftrag, schliessen, vorlage: fuellung }: { auftrag: Dauerauftrag | null; schliessen: () => void; vorlage?: AuftragVorlage }) {
-  const { bestand, auftraegeSichern, auftraegeLoeschen, buchungenSichern, buchungenLoeschen } = useDaten()
+  const { bestand, ausfuehren } = useDaten()
   const kategorien = bestand.kategorien
 
   const [typ, setTyp] = useState<BuchungsTyp>(auftrag?.typ ?? 'Ausgabe')
@@ -132,31 +133,12 @@ function Formular({ auftrag, schliessen, vorlage: fuellung }: { auftrag: Dauerau
     if (betrag === null || ladeText || umbuchungUngueltig) return
     setLadeText('Wird gespeichert …')
     await zeichnenLassen()
-    const sauberTitel = titel.trim()
-    const felder = {
-      titel: sauberTitel, betrag, notiz, ...kontoFelder,
-      start: tagesAnfang(start), intervall, einheit, endeArt, ende, anzahl,
-    }
-
-    let neu: Dauerauftrag
-    if (auftrag) {
-      neu = { ...auftrag, ...felder }
-      neu = auftrag.pausiert && !pausiert ? fortsetzen(neu) : { ...neu, pausiert }
-    } else {
-      neu = {
-        kennung: neueKennung(), ...felder, pausiert: false, gebuchtBis: null, erstelltAm: Date.now(),
-      }
-      // Termine vor heute als „erledigt“ markieren
-      if (!nachbuchen) neu.gebuchtBis = termine(neu, null, gestern).at(-1) ?? null
-    }
-
-    // Fällige Termine sofort eintragen (wie Planer.ausfuehren)
-    const faellig = faelligeBuchungen([neu], Date.now(), bestand.bewertungen ?? [])
-    await auftraegeSichern([faellig.auftraege[0] ?? neu])
-    // Auf Wunsch die Korrektur auch auf schon eingetragene Buchungen übertragen
-    const korrigiert = auftrag && aufBisherige ? aufBuchungenAnwenden(auftrag, neu, bestand.buchungen) : []
-    const zuSichern = [...korrigiert, ...faellig.buchungen]
-    if (zuSichern.length > 0) await buchungenSichern(zuSichern)
+    // Auftrag, fällige Termine und ggf. korrigierte Buchungen in einem Schritt
+    const { aenderung } = dauerauftragSichern(bestand, auftrag, {
+      felder: { titel: titel.trim(), betrag, notiz, ...kontoFelder, start, intervall, einheit, endeArt, ende, anzahl },
+      pausiert, nachbuchen, aufBisherige,
+    })
+    await ausfuehren(aenderung)
     setLadeText(null)
     schliessen()
   }
@@ -165,12 +147,7 @@ function Formular({ auftrag, schliessen, vorlage: fuellung }: { auftrag: Dauerau
     if (!auftrag) return
     setLadeText('Wird gelöscht …')
     await zeichnenLassen()
-    if (mitBuchungen) {
-      const kennung = auftrag.kennung.toUpperCase()
-      const weg = bestand.buchungen.filter((b) => b.dauerauftragID?.toUpperCase() === kennung).map((b) => b.kennung)
-      if (weg.length > 0) await buchungenLoeschen(weg)
-    }
-    await auftraegeLoeschen([auftrag.kennung])
+    await ausfuehren(dauerauftragLoeschen(bestand, auftrag, mitBuchungen))
     setLadeText(null)
     schliessen()
   }

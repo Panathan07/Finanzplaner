@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { Archive, ArchiveRestore, Trash } from 'lucide-react'
 import { useDaten } from '../../daten/DatenKontext'
+import { wertpapierLoeschen } from '../../anwendung/depot'
 import type { Konto, Wertpapier, WertpapierArt } from '../../daten/modelle'
 import { betragBereinigen, betragFuerFeld } from '../../logik/betrag'
 import { ausIsoTag, isoTag, tagesAnfang } from '../../logik/datum'
@@ -23,7 +24,7 @@ export function WertpapierFormular({ depot, papier, schliessen, angelegt, geloes
   angelegt?: (w: Wertpapier) => void
   geloescht?: () => void
 }) {
-  const { bestand, wertpapiereSetzen, bewertungenSetzen } = useDaten()
+  const { bestand, ausfuehren, wertpapiereSetzen } = useDaten()
   const alle = bestand.wertpapiere ?? []
   const heute = tagesAnfang(Date.now())
 
@@ -76,9 +77,7 @@ export function WertpapierFormular({ depot, papier, schliessen, angelegt, geloes
 
   async function loeschen() {
     if (!papier) return
-    await wertpapiereSetzen(alle.filter((w) => w.kennung !== papier.kennung))
-    const bew = bestand.bewertungen ?? []
-    if (bew.some((b) => b.wertpapier === papier.kennung)) await bewertungenSetzen(bew.filter((b) => b.wertpapier !== papier.kennung))
+    await ausfuehren(wertpapierLoeschen(bestand, papier.kennung))
     geloescht?.()
     schliessen()
   }
