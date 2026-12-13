@@ -46,19 +46,29 @@ Das kann man beliebig oft wiederholen, es entstehen keine Duplikate. Einmal auf 
   - Saldo, Ausgaben-Ring und Ausgaben nach Kategorie
   - geplante Daueraufträge mit Prognose
   - Buchungen nach Tagen
+  - „Gespart“: was diesen Monat aufs Tagesgeld ging (abzüglich Entnahmen), mit Sparquote
+  - im laufenden Monat der voraussichtliche Stand des Girokontos am Monatsende
 - **Buchungen bearbeiten:**
   - **+** oder **⌘N** legt eine neue Buchung an, Antippen bearbeitet.
   - Lange drücken wählt die Buchung aus und startet den Auswahlmodus (weitere antippen, dann gemeinsam löschen). Auf dem Mac öffnet ein Rechtsklick ein Menü mit Bearbeiten, Auswählen und Löschen. Löschen geht auch über „Buchung löschen“ unten im Formular.
   - Seitlich wischen wechselt zwischen den Tabs.
   - **Mehrere löschen:** Auswählen bzw. **⌘⇧A**.
+  - **Umbuchung** (sobald es mehr als ein Konto gibt): Geld zwischen eigenen Konten, z. B. Girokonto → Tagesgeld oder Abhebung Girokonto → Bargeld. Umbuchungen zählen weder als Einnahme noch als Ausgabe; aufs Tagesgeld zählen sie als „Gespart“. Bei Einnahmen und Ausgaben lässt sich das Konto wählen (z. B. Zinsen aufs Tagesgeld, Bäcker bar).
 - **Vorlagen** für häufige Buchungen (Menü oben im Monat-Tab).
-- **Jahr:** Einnahmen und Ausgaben pro Monat sowie Jahressummen.
+- **Jahr:** Einnahmen und Ausgaben pro Monat sowie Jahressummen, Gespart mit Sparquote und die Kontostände am Jahresende mit Zinsen.
+- **Vermögen:**
+  - Gesamtstand aller Konten mit Verlauf der letzten 12 Monate
+  - Konten: Girokonto, Tagesgeld und Bargeld (mit **+** anlegen). Einmal den Stand laut Bank (bzw. im Portemonnaie) eintragen – frühere und spätere Stände rechnet die App aus den Buchungen. Buchungen, die am selben Tag schon erfasst sind, gelten als enthalten; später eingetragene kommen dazu.
+  - Pro Konto: Stand, Verlauf, „Kontostand prüfen“ (echten Stand eingeben → Abweichung als Buchung eintragen oder nur den Stand übernehmen), Zinsen, Sparziel mit Fortschritt und eine Prognose (12 Monate, 24 Monate, 5 Jahre) aus Sparrate und Zinssatz – nur eine Schätzung, keine Anlageempfehlung.
+  - Gespart im Jahr mit Sparquote (Anteil an den Einnahmen; Zinsen zählen nicht als gespart)
+  - „Bisherige Buchungen“: Ausgaben einer Kategorie wie „Sparen“ oder „Bargeld“ lassen sich in Umbuchungen aufs Tagesgeld bzw. Bargeld umwandeln (samt Daueraufträgen).
+  - Depots für Aktien und ETFs folgen später.
 - **Planung:** Daueraufträge (Miete, Gehalt, Abos …) mit Rhythmus, Ende und Pause. Fällige Termine werden automatisch eingetragen. Beim Bearbeiten lässt sich eine Änderung (Bezeichnung, Betrag, Kategorie, Notiz) auf Wunsch auch auf die schon eingetragenen Buchungen übertragen – z. B. um einen Fehler zu korrigieren; einzeln geänderte Werte bleiben dabei erhalten.
 - **Daten:**
-  - CSV-Export (über das Teilen-Menü auch per AirDrop) und CSV-Import mit Vorschau
+  - CSV-Export (über das Teilen-Menü auch per AirDrop) und CSV-Import mit Vorschau. Die Spalten „Konto“ und „Gegenkonto“ enthalten nur die Kontonamen (leer = Girokonto); beim Import werden sie den vorhandenen Konten zugeordnet.
   - Kontoauszug der Sparkasse: im Online-Banking unter Umsätze › Export › „CSV-CAMT“ speichern und über „Importieren“ wählen. Eine Vorschau zeigt alle Umsätze mit vorgeschlagener Kategorie (änderbar, gilt dann für alle mit gleicher Bezeichnung). Schon vorhandene Buchungen und Daueraufträge werden erkannt und nicht doppelt eingetragen. IBAN, BIC, Referenzen, Kartendaten und Nummern werden weggelassen; in der Notiz steht nur der Kern des Verwendungszwecks. Fehlende Kategorien wie Bargeld, Nebenkosten oder Restaurant werden dabei angelegt.
     - Daueraufträge: Ein Umsatz wird einem Dauerauftrag zugeordnet, wenn er bis zu 5 Tage neben einem Termin liegt – oder bis zu einem halben Monat, wenn Name oder Kategorie passen (z. B. Miete, die erst ein paar Tage nach dem 1. abgebucht wird). Passt ein Umsatz zu einem Dauerauftrag, nur der Betrag ist anders (z. B. Mieterhöhung), ersetzt er den eingetragenen Termin und der Dauerauftrag bekommt den neuen Betrag (abwählbar). Umsätze mit der Kategorie eines Dauerauftrags lassen sich ihm von Hand zuordnen. Für Abos ohne Dauerauftrag kann direkt einer angelegt werden – mit vorgeschlagenem oder eigenem Rhythmus.
-  - Tabelle zum Ansehen: formatierte Excel- (.xlsx) oder LibreOffice-Datei (.ods) mit einem Blatt pro Jahr (Jahresübersicht und die zwölf Monate als Tabellen nebeneinander) sowie Kategorien und Daueraufträgen – nur zum Lesen, zum Zurückspielen den CSV-Export nehmen
+  - Tabelle zum Ansehen: formatierte Excel- (.xlsx) oder LibreOffice-Datei (.ods) mit einem Blatt pro Jahr (Jahresübersicht und die zwölf Monate als Tabellen nebeneinander) sowie Kategorien, Konten (Stände je Jahresende, Gespart, Sparquote, Zinsen) und Daueraufträgen; Umbuchungen stehen grau in den Monaten und zählen nicht als Ausgabe – nur zum Lesen, zum Zurückspielen den CSV-Export nehmen
   - Beispiel & Anleitung
   - **Lokale Sicherung:** Einmal am Tag (nur bei Änderungen) sowie vor Abgleich, Import und Wiederherstellen legt die App eine Kopie aller Daten auf dem Gerät ab. Ältere werden ausgedünnt (pro Tag, Woche, Monat – bis zu einem Jahr). Jede Sicherung lässt sich zurückholen („Fehlendes zurückholen“ oder „Stand von damals übernehmen“) oder als Datei speichern. Wird die App vom Home-Bildschirm gelöscht, sind die lokalen Sicherungen weg – deshalb ab und zu „Als Datei sichern“.
 - **Einstellungen:**

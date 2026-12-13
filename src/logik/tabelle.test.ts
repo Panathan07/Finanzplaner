@@ -3,6 +3,7 @@ import { writeFileSync } from 'node:fs'
 import { crc32 } from './zip'
 import { mappe, tabellenDatei, type MappeDaten } from './mappe'
 import type { Buchung, Dauerauftrag } from '../daten/modelle'
+import { neuesKonto } from './konten'
 
 function buchung(tag: string, typ: Buchung['typ'], kategorie: string, titel: string, betrag: number, notiz = ''): Buchung {
   const [j, m, d] = tag.split('-').map(Number)
@@ -56,6 +57,36 @@ describe('Tabellen-Export', () => {
     expect(j.zeilen[3][58]!.wert).toBeCloseTo(2454.33)
     expect(j.zeilen[5][56]!.wert).toBe('Supermarkt')
     expect(j.zeilen[5][58]!.wert).toBeCloseTo(-45.67)
+  })
+
+  it('Umbuchungen zählen nicht als Ausgabe; Blatt „Konten“ mit Ständen und Gespart', () => {
+    const giro = { ...neuesKonto('giro', undefined, 0), startSaldo: 100000, startDatum: new Date(2025, 10, 1).getTime() }
+    const tg = { ...neuesKonto('tagesgeld', 'Tagesgeld', 1), kennung: 'TG', startSaldo: 0, startDatum: new Date(2025, 10, 1).getTime() }
+    const spar: Buchung = { ...buchung('2025-11-29', 'Ausgabe', 'Umbuchung', 'Sparrate', 50000), gegenkonto: 'TG' }
+    const zins: Buchung = { ...buchung('2025-12-31', 'Einnahme', 'Zinsen', 'Zinsen', 100), konto: 'TG' }
+    const blaetter = mappe({ ...daten, buchungen: [...daten.buchungen, spar, zins], konten: [giro, tg] }, new Date(2026, 11, 11))
+    expect(blaetter.map((b) => b.name)).toEqual(['2025', '2026', 'Kategorien', 'Konten', 'Daueraufträge'])
+    // Saldo 2025 unverändert bis auf die Zinsen: die Sparrate ist keine Ausgabe
+    expect(blaetter[0].zeilen[2][3]!.wert).toBeCloseTo(45.67 + 850)
+    expect(blaetter[0].zeilen[3][3]!.wert).toBeCloseTo(1604.33 + 1)
+    // November-Block: Sparrate grau mit „Girokonto → Tagesgeld“
+    const zeile = blaetter[0].zeilen.find((z) => z[56]?.wert === 'Sparrate')!
+    expect(zeile[57]!.wert).toBe('Girokonto → Tagesgeld')
+    expect(zeile[58]).toMatchObject({ wert: 500, farbe: 'grau' })
+    // Kategorien ohne „Umbuchung“
+    expect(blaetter[2].zeilen.some((z) => z[0]?.wert === 'Umbuchung')).toBe(false)
+    // Konten: Ende 2025 (Girokonto: 1000 − 45,67 + 2500 − 500 − 850 = 2104,33), Tagesgeld 501
+    const k = blaetter[3]
+    expect(k.zeilen[0].map((z) => z?.wert)).toEqual(['Konto', 'Art', 'Ende 2025', 'Heute'])
+    const [name, art, ende25, heute] = k.zeilen[1].map((z) => z?.wert)
+    expect([name, art]).toEqual(['Girokonto', 'Girokonto'])
+    expect(ende25).toBeCloseTo(2104.33)
+    expect(heute).toBeCloseTo(2104.33 - 23.5 + 2600)
+    expect(k.zeilen[2].map((z) => z?.wert)).toEqual(['Tagesgeld', 'Tagesgeld', 501, 501])
+    const jahr2025 = k.zeilen.find((z) => z[0]?.wert === '2025')!
+    expect(jahr2025[1]!.wert).toBe(500)
+    expect(jahr2025[2]!.wert).toBeCloseTo(50000 / 250100)
+    expect(jahr2025[3]!.wert).toBe(1)
   })
 
   it('schreibt xlsx und ods', () => {

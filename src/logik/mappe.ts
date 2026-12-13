@@ -1,8 +1,12 @@
 /**
  * Inhalt der formatierten Tabellen-Datei (Excel / LibreOffice):
- * ein Blatt je Jahr (Übersicht + 12 Monatstabellen nebeneinander) · Kategorien · Daueraufträge – zum Lesen und Auswerten, nicht zum Zurückspielen.
+ * ein Blatt je Jahr (Übersicht + 12 Monatstabellen nebeneinander) · Kategorien · Konten · Daueraufträge – zum Lesen und Auswerten,
+ * nicht zum Zurückspielen. Umbuchungen zwischen eigenen Konten stehen grau in den Monaten, zählen aber nicht als Ausgabe.
  */
-import { anzeigeTitel, type Buchung, type BuchungsTyp, type Dauerauftrag, type Kategorie, type Zeitpunkt } from '../daten/modelle'
+import {
+  anzeigeTitel, istUmbuchung, summe as typSumme, type Buchung, type BuchungsTyp, type Dauerauftrag, type Kategorie, type Konto, type Zeitpunkt,
+} from '../daten/modelle'
+import { ART_TITEL, ertraege, gespart, istSparkonto, kontoListe, kontostand, sparquote, umbuchungText } from './konten'
 import { istBeendet, naechsterTermin, rhythmusText, termin } from './planer'
 import { ODS_TYP, XLSX_TYP, odsDatei, xlsxDatei, type Blatt, type Zelle } from './tabelle'
 
@@ -10,6 +14,8 @@ export interface MappeDaten {
   buchungen: Buchung[]
   auftraege: Dauerauftrag[]
   kategorien: Kategorie[]
+  /** fehlt bei älteren Aufrufen */
+  konten?: Konto[]
 }
 
 const kopf = (wert: string, rechts = false): Zelle => ({ wert, art: 'kopf', rechts })
@@ -51,13 +57,18 @@ function summenVon(liste: Buchung[]): Summen {
   return s
 }
 
-function monatsBlock(jahr: number, monat: number, buchungen: Buchung[]): Block {
+function monatsBlock(jahr: number, monat: number, buchungen: Buchung[], konten: Konto[]): Block {
   const liste = buchungen
     .filter((b) => new Date(b.datum).getMonth() === monat)
     .sort((a, b) => a.datum - b.datum || anzeigeTitel(a).localeCompare(anzeigeTitel(b), 'de'))
   const s = summenVon(liste)
   const zeilen = summenKopf(monatsName.format(new Date(jahr, monat, 1)), s.ein, s.aus, ['Datum', 'Bezeichnung', 'Kategorie', 'Betrag'])
+  const kategorieText = (b: Buchung) => (istUmbuchung(b) ? umbuchungText(b, konten) : b.kategorie)
   for (const b of liste) {
+    if (istUmbuchung(b)) {
+      zeilen.push([{ wert: b.datum, format: 'tag' }, text(anzeigeTitel(b), { farbe: 'grau' }), text(kategorieText(b), { farbe: 'grau' }), euro(b.betrag, { farbe: 'grau' })])
+      continue
+    }
     const betrag = mitVorzeichen(b)
     zeilen.push([
       { wert: b.datum, format: 'tag' },
@@ -68,7 +79,7 @@ function monatsBlock(jahr: number, monat: number, buchungen: Buchung[]): Block {
   }
   if (liste.length === 0) zeilen.push([text('keine Buchungen', { farbe: 'grau', spalten: 4 }), null, null, null])
   return {
-    breiten: [7, breite(liste.map(anzeigeTitel), 12, 26), breite(liste.map((b) => b.kategorie), 10, 18), 11],
+    breiten: [7, breite(liste.map(anzeigeTitel), 12, 26), breite(liste.map(kategorieText), 10, 18), 11],
     zeilen,
   }
 }
@@ -121,17 +132,17 @@ function nebeneinander(bloecke: Block[]): { breiten: number[]; zeilen: (Zelle | 
   return { breiten, zeilen, seitenUmbrueche }
 }
 
-function jahresBlatt(jahr: number, buchungen: Buchung[]): Blatt {
+function jahresBlatt(jahr: number, buchungen: Buchung[], konten: Konto[]): Blatt {
   const imJahr = buchungen.filter((b) => new Date(b.datum).getFullYear() === jahr)
   const bloecke = [jahresUebersicht(jahr, imJahr)]
-  for (let m = 0; m < 12; m++) bloecke.push(monatsBlock(jahr, m, imJahr))
+  for (let m = 0; m < 12; m++) bloecke.push(monatsBlock(jahr, m, imJahr, konten))
   return { name: String(jahr), ...nebeneinander(bloecke), fixiert: BLOCK_KOPF, einpassen: false }
 }
 
 interface Summen { ein: number; aus: number; n: number }
 const leer = (): Summen => ({ ein: 0, aus: 0, n: 0 })
 function dazu(s: Summen, b: Buchung) {
-  if (b.typ === 'Einnahme') s.ein += b.betrag; else s.aus += b.betrag
+  if (istUmbuchung(b)) { /* weder Einnahme noch Ausgabe */ } else if (b.typ === 'Einnahme') s.ein += b.betrag; else s.aus += b.betrag
   s.n++
 }
 
@@ -143,7 +154,7 @@ function kategorieBlatt(buchungen: Buchung[], kategorien: Kategorie[]): Blatt {
   ]]
 
   for (const typ of ['Einnahme', 'Ausgabe'] as BuchungsTyp[]) {
-    const vomTyp = buchungen.filter((b) => b.typ === typ)
+    const vomTyp = buchungen.filter((b) => b.typ === typ && !istUmbuchung(b))
     if (vomTyp.length === 0) continue
     // Reihenfolge wie in der App, unbekannte Kategorien hinten an
     const reihenfolge = kategorien.filter((k) => k.typ === typ).map((k) => k.name)
@@ -172,11 +183,11 @@ function kategorieBlatt(buchungen: Buchung[], kategorien: Kategorie[]): Blatt {
     zeilen.push([])
   }
   zeilen.pop()
-  const namen = buchungen.map((b) => b.kategorie)
+  const namen = buchungen.filter((b) => !istUmbuchung(b)).map((b) => b.kategorie)
   return { name: 'Kategorien', breiten: [breite(namen, 16, 30), ...jahre.map(() => 13), 14, 9], zeilen, fixiert: 1 }
 }
 
-function auftragsBlatt(auftraege: Dauerauftrag[]): Blatt {
+function auftragsBlatt(auftraege: Dauerauftrag[], konten: Konto[]): Blatt {
   const sortiert = [...auftraege].sort((a, b) =>
     a.typ.localeCompare(b.typ) || anzeigeTitel(a).localeCompare(anzeigeTitel(b), 'de'))
   const zeilen: Zelle[][] = [[
@@ -191,9 +202,9 @@ function auftragsBlatt(auftraege: Dauerauftrag[]): Blatt {
     const status = a.pausiert ? 'pausiert' : istBeendet(a) ? 'beendet' : 'aktiv'
     zeilen.push([
       text(anzeigeTitel(a)),
-      text(a.typ),
-      text(a.kategorie),
-      euro(mitVorzeichen(a), { farbe: typFarbe(a.typ) }),
+      text(istUmbuchung(a) ? 'Umbuchung' : a.typ),
+      text(istUmbuchung(a) ? umbuchungText(a, konten) : a.kategorie),
+      istUmbuchung(a) ? euro(a.betrag, { farbe: 'grau' }) : euro(mitVorzeichen(a), { farbe: typFarbe(a.typ) }),
       text(rhythmusText(a)),
       datum(a.start),
       naechster === null ? text('–', { farbe: 'grau', rechts: true }) : datum(naechster),
@@ -212,10 +223,65 @@ function auftragsBlatt(auftraege: Dauerauftrag[]): Blatt {
   }
 }
 
-export function mappe(d: MappeDaten): Blatt[] {
+/** Konten: Stand am Ende jedes Jahres und heute; darunter je Jahr Gespart, Sparquote und Zinsen */
+function kontenBlatt(buchungen: Buchung[], konten: Konto[], jahre: number[], jetzt: Date): Blatt | null {
+  const mitStand = kontoListe(konten).filter((k) => k.startDatum !== null)
+  const hatUmbuchungen = buchungen.some(istUmbuchung)
+  if (mitStand.length === 0 && !hatUmbuchungen) return null
+  const heute = jetzt.getTime()
+  const bisJahr = jahre.filter((j) => j < jetzt.getFullYear())
+  const zeilen: (Zelle | null)[][] = [[
+    kopf('Konto'), kopf('Art'), ...bisJahr.map((j) => kopf(`Ende ${j}`, true)), kopf('Heute', true),
+  ]]
+  const ende = (j: number) => new Date(j + 1, 0, 1).getTime() - 1
+  for (const k of mitStand) {
+    const heuteStand = kontostand(k, buchungen, heute) ?? 0
+    zeilen.push([
+      text(k.name, { farbe: k.archiviert ? 'grau' : undefined }), text(ART_TITEL[k.art], { farbe: 'grau' }),
+      ...bisJahr.map((j) => euro(kontostand(k, buchungen, ende(j)) ?? 0)),
+      euro(heuteStand, { fett: true, farbe: heuteStand < 0 ? 'rot' : undefined }),
+    ])
+  }
+  if (mitStand.length > 0) {
+    const gesamt = (t: number) => mitStand.filter((k) => !k.archiviert).reduce((s, k) => s + (kontostand(k, buchungen, t) ?? 0), 0)
+    zeilen.push([
+      text('Gesamt', { art: 'summe' }), text('', { art: 'summe' }),
+      ...bisJahr.map((j) => euro(gesamt(ende(j)), { art: 'summe' })),
+      euro(gesamt(heute), { art: 'summe' }),
+    ])
+  }
+
+  // Gespart je Jahr
+  const sparkonten = konten.filter((k) => istSparkonto(k.art))
+  zeilen.push([], [kopf('Jahr'), kopf('Gespart', true), kopf('Sparquote', true), kopf('Zinsen', true)])
+  for (const j of jahre) {
+    const imJahr = buchungen.filter((b) => new Date(b.datum).getFullYear() === j)
+    const g = gespart(imJahr, konten)
+    const quote = sparquote(g, typSumme(imJahr, 'Einnahme'))
+    const zinsen = sparkonten.reduce((s, k) => s + ertraege(k.kennung, buchungen, new Date(j, 0, 1).getTime(), ende(j)), 0)
+    zeilen.push([
+      text(String(j)), euro(g, { farbe: vorzeichenFarbe(g) }),
+      quote === null ? text('–', { farbe: 'grau', rechts: true }) : { wert: quote, format: 'prozent' },
+      euro(zinsen),
+    ])
+  }
+  zeilen.push([text('Gespart = Umbuchungen vom Girokonto oder Bargeld auf Sparkonten minus Entnahmen. Zinsen zählen nicht als gespart.', { farbe: 'grau' })])
+  return {
+    name: 'Konten',
+    // mindestens 4 Spalten für den Abschnitt „Gespart“
+    breiten: [breite(mitStand.map((k) => k.name), 14, 28), 12, ...bisJahr.map(() => 13), 13, ...(bisJahr.length === 0 ? [13] : [])],
+    zeilen,
+    fixiert: 1,
+  }
+}
+
+export function mappe(d: MappeDaten, jetzt = new Date()): Blatt[] {
+  const konten = d.konten ?? []
   const jahre = [...new Set(d.buchungen.map((b) => new Date(b.datum).getFullYear()))].sort((a, b) => a - b)
-  const blaetter = [...jahre.map((j) => jahresBlatt(j, d.buchungen)), kategorieBlatt(d.buchungen, d.kategorien)]
-  if (d.auftraege.length > 0) blaetter.push(auftragsBlatt(d.auftraege))
+  const blaetter = [...jahre.map((j) => jahresBlatt(j, d.buchungen, konten)), kategorieBlatt(d.buchungen, d.kategorien)]
+  const kontenTabelle = kontenBlatt(d.buchungen, konten, jahre, jetzt)
+  if (kontenTabelle) blaetter.push(kontenTabelle)
+  if (d.auftraege.length > 0) blaetter.push(auftragsBlatt(d.auftraege, konten))
   return blaetter
 }
 
@@ -224,7 +290,7 @@ export function mappe(d: MappeDaten): Blatt[] {
 export type TabellenFormat = 'xlsx' | 'ods'
 
 export function tabellenDatei(d: MappeDaten, format: TabellenFormat, jetzt = new Date()): { daten: Uint8Array<ArrayBuffer>; name: string; typ: string } {
-  const blaetter = mappe(d)
+  const blaetter = mappe(d, jetzt)
   const tag = `${jetzt.getFullYear()}-${String(jetzt.getMonth() + 1).padStart(2, '0')}-${String(jetzt.getDate()).padStart(2, '0')}`
   return format === 'xlsx'
     ? { daten: xlsxDatei(blaetter, jetzt), name: `Finanzplaner_${tag}.xlsx`, typ: XLSX_TYP }

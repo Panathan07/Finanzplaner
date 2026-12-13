@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Dauerauftrag } from '../../daten/modelle'
+import { neuesKonto } from '../../logik/konten'
 import { abschnitte, betragMitVorzeichen, monatsSumme, statusText, vorschau } from './hilfen'
 
 const tag = (j: number, m: number, t: number) => new Date(j, m - 1, t).getTime()
@@ -31,7 +32,17 @@ describe('monatsSumme', () => {
       auftrag({ betrag: 120000, einheit: 'jahre' }),
       auftrag({ typ: 'Einnahme', betrag: 300000 }),
     ])
-    expect(r).toEqual({ einnahmen: 300000, ausgaben: 10000 })
+    expect(r).toEqual({ einnahmen: 300000, ausgaben: 10000, sparen: 0 })
+  })
+
+  it('Sparrate auf ein Sparkonto zählt als Sparen, nicht als Ausgabe', () => {
+    const tg = { ...neuesKonto('tagesgeld', 'Tagesgeld', 0), kennung: 'TG' }
+    const r = monatsSumme([
+      auftrag({ typ: 'Einnahme', betrag: 300000 }),
+      auftrag({ kategorie: 'Umbuchung', betrag: 40000, gegenkonto: 'TG' }),
+      auftrag({ kategorie: 'Umbuchung', betrag: 5000, gegenkonto: 'BARGELD' }),
+    ], [tg])
+    expect(r).toEqual({ einnahmen: 300000, ausgaben: 0, sparen: 40000 })
   })
 })
 

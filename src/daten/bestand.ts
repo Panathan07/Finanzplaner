@@ -8,6 +8,7 @@ export function alsSyncDaten(b: Bestand): SyncDaten {
   for (const e of b.auftraege) d.auftraege[e.kennung] = e
   for (const e of b.vorlagen) d.vorlagen[e.kennung] = e
   d.kategorien = b.kategorien
+  for (const k of b.konten ?? []) d.konten![k.kennung] = k
   return d
 }
 
@@ -17,5 +18,6 @@ export function alsBestand(d: SyncDaten): Bestand {
     auftraege: Object.values(d.auftraege),
     vorlagen: Object.values(d.vorlagen ?? {}),
     kategorien: d.kategorien,
+    konten: Object.values(d.konten ?? {}),
   }
 }

@@ -3,9 +3,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { CalendarClock, CircleCheck, Copy, Minus, Pencil, Plus, Sparkles, Trash } from 'lucide-react'
 import { useDaten, useWert } from '../../daten/DatenKontext'
 import {
-  anzeigeTitel, buchungsTypen, neueKennung, type Buchung, type BuchungsTyp, type Dauerauftrag, type Einheit,
-  type EndeArt, type Vorlage, type Zeitpunkt,
+  anzeigeTitel, buchungsTypen, GIROKONTO, istUmbuchung, kontoVon, neueKennung, UMBUCHUNG, type Buchung, type BuchungsTyp,
+  type Dauerauftrag, type Einheit, type EndeArt, type Vorlage, type Zeitpunkt,
 } from '../../daten/modelle'
+import { kontoListe } from '../../logik/konten'
 import { betragBereinigen, betragFuerFeld } from '../../logik/betrag'
 import { ausIsoTag, isoTag, plusJahre, tagesAnfang } from '../../logik/datum'
 import { centAusText, euro } from '../../logik/geld'
@@ -45,6 +46,7 @@ export function BuchungFormular(props: BuchungFormularProps) {
 interface NeuVorschlag { name: string; symbol: string }
 
 const ENDE_ARTEN: EndeArt[] = ['nie', 'datum', 'anzahl']
+type Art = BuchungsTyp | 'Umbuchung'
 const EINHEITEN: Einheit[] = ['tage', 'wochen', 'monate', 'jahre']
 
 function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliessen }: BuchungFormularProps) {
@@ -54,6 +56,16 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
 
   const startTyp = buchung?.typ ?? vorlage?.typ ?? 'Ausgabe'
   const [typ, setTyp] = useState<BuchungsTyp>(startTyp)
+  // Konten: Umbuchung (z. B. Giro → Tagesgeld) und Konto der Buchung – nur, wenn es mehr als das Girokonto gibt
+  const konten = useMemo(() => kontoListe(bestand.konten).filter((k) => !k.archiviert || k.kennung === buchung?.konto || k.kennung === buchung?.gegenkonto), [bestand.konten, buchung])
+  const mehrereKonten = konten.length > 1
+  const [umbuchung, setUmbuchung] = useState(buchung ? istUmbuchung(buchung) : false)
+  const [konto, setKonto] = useState(buchung ? kontoVon(buchung) : GIROKONTO)
+  const [gegenkonto, setGegenkonto] = useState(
+    buchung?.gegenkonto ?? konten.find((k) => k.art === 'tagesgeld')?.kennung ?? konten.find((k) => k.kennung !== GIROKONTO)?.kennung ?? GIROKONTO,
+  )
+  const art: Art = umbuchung ? 'Umbuchung' : typ
+  const arten: Art[] = mehrereKonten || umbuchung ? [...buchungsTypen, 'Umbuchung'] : buchungsTypen
   const [betragText, setBetragText] = useState(
     buchung ? betragFuerFeld(buchung.betrag) : vorlage?.betrag != null ? betragFuerFeld(vorlage.betrag) : '',
   )
@@ -186,19 +198,28 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
 
   // MARK: Sichern / Löschen
 
+  const umbuchungUngueltig = umbuchung && konto === gegenkonto
+
   const speichernAusfuehren = async () => {
-    if (betrag === null) return
+    if (betrag === null || umbuchungUngueltig) return
     const sauberTitel = titel.trim()
+    // Umbuchung: immer „Ausgabe“ von `konto` nach `gegenkonto`, eigene Kategorie
+    const felder = {
+      typ: umbuchung ? 'Ausgabe' as const : typ,
+      kategorie: umbuchung ? UMBUCHUNG : kategorie,
+      konto: konto === GIROKONTO ? null : konto,
+      gegenkonto: umbuchung ? gegenkonto : null,
+    }
     let gespeichert: Buchung = buchung
-      ? { ...buchung, typ, betrag, titel: sauberTitel, kategorie, datum, notiz, wiederkehrend }
-      : { kennung: neueKennung(), titel: sauberTitel, betrag, datum, typ, kategorie, notiz, wiederkehrend, dauerauftragID: null }
+      ? { ...buchung, ...felder, betrag, titel: sauberTitel, datum, notiz, wiederkehrend }
+      : { kennung: neueKennung(), titel: sauberTitel, betrag, datum, ...felder, notiz, wiederkehrend, dauerauftragID: null }
     const weitere: Buchung[] = []
 
     // Wiederholung gewählt → Dauerauftrag anlegen; diese Buchung ist der erste Termin
     if (wiederholung !== 'nie' && !gehoertZuDauerauftrag) {
       const start = tagesAnfang(datum)
       const auftrag: Dauerauftrag = {
-        kennung: neueKennung(), titel: sauberTitel, betrag, typ, kategorie, notiz,
+        kennung: neueKennung(), titel: sauberTitel, betrag, ...felder, notiz,
         start, intervall, einheit, endeArt, ende, anzahl, pausiert: false, gebuchtBis: start, erstelltAm: Date.now(),
       }
       gespeichert = { ...gespeichert, dauerauftragID: auftrag.kennung, wiederkehrend: false }
@@ -211,7 +232,7 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
   }
 
   const speichern = async () => {
-    if (betrag === null || ladeText) return
+    if (betrag === null || ladeText || umbuchungUngueltig) return
     if (wiederholung === 'nie' || gehoertZuDauerauftrag) {
       void speichernAusfuehren()
       schliessen()
@@ -244,7 +265,7 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
       titel={buchung ? 'Bearbeiten' : 'Neue Buchung'}
       offen
       schliessen={schliessen}
-      aktion={{ text: 'Sichern', ausfuehren: () => void speichern(), deaktiviert: betrag === null }}
+      aktion={{ text: 'Sichern', ausfuehren: () => void speichern(), deaktiviert: betrag === null || umbuchungUngueltig }}
     >
       {/* Vorlagen nur beim Anlegen einer neuen Buchung anzeigen */}
       {!buchung && vorlagen.length > 0 && (
@@ -254,7 +275,13 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
       )}
 
       <Sektion fuss={betragUngueltig ? <span className="rot einblenden-kurz">Bitte einen Betrag größer als 0 eingeben.</span> : undefined}>
-        <Zeile><Segmente werte={buchungsTypen} wert={typ} setzen={typSetzen} /></Zeile>
+        <Zeile>
+          <Segmente
+            werte={arten}
+            wert={art}
+            setzen={(a) => { if (a === 'Umbuchung') setUmbuchung(true); else { setUmbuchung(false); typSetzen(a) } }}
+          />
+        </Zeile>
 
         {/* Betrag und € direkt nebeneinander, mittig – auch Tippen neben die Zahl öffnet die Eingabe */}
         <div className="zeile betrag-zeile" onClick={() => betragFeld.current?.focus()}>
@@ -283,7 +310,7 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
           <input
             ref={titelFeld}
             className="eingabe bezeichnung-eingabe"
-            placeholder="Wofür? z. B. Supermarkt"
+            placeholder={umbuchung ? 'z. B. Sparrate' : 'Wofür? z. B. Supermarkt'}
             aria-label="Bezeichnung"
             enterKeyHint="done"
             value={titel}
@@ -296,15 +323,41 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
       </Sektion>
 
       <Sektion
-        fuss={vorschlagGrund && kategorie === automatischGesetzt ? (
+        fuss={umbuchungUngueltig ? <span className="rot einblenden-kurz">Bitte zwei verschiedene Konten wählen.</span>
+          : umbuchung ? 'Umbuchungen zwischen eigenen Konten zählen nicht als Einnahme oder Ausgabe – aufs Tagesgeld zählen sie als „Gespart“.'
+          : vorschlagGrund && kategorie === automatischGesetzt ? (
           <span className="mit-symbol einblenden-kurz">
             <Sparkles size={13} />
             {vorschlagGrund === 'verlauf' ? 'Kategorie wie bei früheren Buchungen gewählt' : 'Kategorie passend zur Bezeichnung gewählt'}
           </span>
         ) : undefined}
       >
-        <KategorieAuswahl typ={typ} kategorie={kategorie} setzen={kategorieWaehlen} />
-        {neuVorschlag && (
+        {umbuchung ? (
+          <>
+            <Feld titel="Von">
+              <select value={konto} aria-label="Von Konto" onChange={(e) => setKonto(e.target.value)}>
+                {konten.map((k) => <option key={k.kennung} value={k.kennung}>{k.name}</option>)}
+              </select>
+            </Feld>
+            <Feld titel="Nach">
+              <select value={gegenkonto} aria-label="Nach Konto" onChange={(e) => setGegenkonto(e.target.value)}>
+                {konten.map((k) => <option key={k.kennung} value={k.kennung}>{k.name}</option>)}
+              </select>
+            </Feld>
+          </>
+        ) : (
+          <>
+            <KategorieAuswahl typ={typ} kategorie={kategorie} setzen={kategorieWaehlen} />
+            {mehrereKonten && (
+              <Feld titel="Konto">
+                <select value={konto} aria-label="Konto" onChange={(e) => setKonto(e.target.value)}>
+                  {konten.map((k) => <option key={k.kennung} value={k.kennung}>{k.name}</option>)}
+                </select>
+              </Feld>
+            )}
+          </>
+        )}
+        {!umbuchung && neuVorschlag && (
           <div className="zeile neu-vorschlag">
             <span className="neu-vorschlag-symbol"><Symbol name={neuVorschlag.symbol} groesse={22} /></span>
             <div className="wachsen">
@@ -385,13 +438,13 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
         </Zeile>
       </Sektion>
 
-      <Sektion fuss="Merkt sich Typ, Betrag, Kategorie, Bezeichnung und Notiz – aber nicht das Datum.">
+      {!umbuchung && <Sektion fuss="Merkt sich Typ, Betrag, Kategorie, Bezeichnung und Notiz – aber nicht das Datum.">
         <ZeilenKnopf onClick={alsVorlageSpeichern} deaktiviert={vorlageGespeichert}>
           {vorlageGespeichert
             ? <><CircleCheck size={18} /> Als Vorlage gespeichert</>
             : <><Copy size={18} /> Als Vorlage speichern</>}
         </ZeilenKnopf>
-      </Sektion>
+      </Sektion>}
 
       {buchung && (
         // Deutlich abgesetzt: rote Fläche über die volle Breite, Rückfrage vor dem Löschen

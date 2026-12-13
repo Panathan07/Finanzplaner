@@ -55,7 +55,7 @@ async function wechseln(name: string) {
   geraete.set(aktuell, sichern)
 
   const ziel = geraete.get(name)
-  await speicher.bestandErsetzen((ziel?.get('bestand') as speicher.Bestand) ?? { buchungen: [], auftraege: [], vorlagen: [], kategorien: [] })
+  await speicher.bestandErsetzen((ziel?.get('bestand') as speicher.Bestand) ?? { buchungen: [], auftraege: [], vorlagen: [], kategorien: [], konten: [] })
   for (const k of SCHLUESSEL) {
     const w = ziel?.get(k)
     if (w === undefined) await speicher.wertLoeschen(k)
@@ -85,7 +85,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await ausschalten()
-  await speicher.bestandErsetzen({ buchungen: [], auftraege: [], vorlagen: [], kategorien: [] })
+  await speicher.bestandErsetzen({ buchungen: [], auftraege: [], vorlagen: [], kategorien: [], konten: [] })
   await speicher.schliessen()
   vi.unstubAllGlobals()
 })

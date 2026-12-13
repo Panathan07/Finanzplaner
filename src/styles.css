@@ -246,6 +246,8 @@ body.blatt-offen .seiten, body.blatt-offen .seite { overflow: hidden; }
   transition: color 0.2s;
 }
 
+.tab span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .tab-aktiv { color: var(--akzent); }
 
 /* ---------- Startbildschirm ---------- */
@@ -338,6 +340,8 @@ body.blatt-offen .seiten, body.blatt-offen .seite { overflow: hidden; }
 .fett { font-weight: 600; }
 .rot { color: var(--rot); }
 .gruen { color: var(--gruen); }
+.akzent { color: var(--akzent); }
+.sparquote { font-weight: 500; }
 .zweit { color: var(--text-zweit); }
 .klein { font-size: 13px; }
 .zahl { font-variant-numeric: tabular-nums; }

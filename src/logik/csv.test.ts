@@ -22,12 +22,12 @@ const KOPF = spalten.join(';')
 describe('Export', () => {
   it('Kopfzeile, BOM und CRLF wie in Swift', () => {
     const t = csvText([])
-    expect(t).toBe('﻿Monat;Tag;Typ;Kategorie;Bezeichnung;Betrag;Wiederkehrend;Notiz;Dauerauftrag-ID\r\n')
+    expect(t).toBe('﻿Monat;Tag;Typ;Kategorie;Bezeichnung;Betrag;Wiederkehrend;Notiz;Dauerauftrag-ID;Konto;Gegenkonto\r\n')
   })
 
   it('Zeile mit Monat, Tag, Komma-Betrag', () => {
     const t = csvText([buchung({ betrag: 123456, notiz: 'x' })])
-    expect(t.split('\r\n')[1]).toBe('2026-11;14;Ausgabe;Lebensmittel;Rewe;1234,56;nein;x;')
+    expect(t.split('\r\n')[1]).toBe('2026-11;14;Ausgabe;Lebensmittel;Rewe;1234,56;nein;x;;;')
   })
 
   it('kleine Beträge und Wiederkehrend', () => {
@@ -113,6 +113,29 @@ describe('Import Buchungen', () => {
     expect(e.buchungen.map(ohneKennung)).toEqual(original.map(ohneKennung))
     expect(e.buchungen[2].kennung).toBe(buchungsKennung(AUFTRAG, tag(2026, 12, 3)))
     expect(e.buchungen[2].wiederkehrend).toBe(false)
+  })
+
+  it('Konten und Umbuchungen per Name; unbekannte Konten landen in der Notiz', () => {
+    const konten = [{ kennung: 'TG', name: 'Tagesgeld' }, { kennung: 'BARGELD', name: 'Portemonnaie' }]
+    const original: Buchung[] = [
+      buchung({ titel: 'Sparrate', kategorie: 'Umbuchung', betrag: 30000, datum: tag(2026, 12, 1), gegenkonto: 'TG' }),
+      buchung({ titel: 'Entnahme', kategorie: 'Umbuchung', betrag: 5000, datum: tag(2026, 12, 2), konto: 'TG', gegenkonto: 'GIROKONTO' }),
+      buchung({ titel: 'Bäcker', kategorie: 'Lebensmittel', betrag: 450, datum: tag(2026, 12, 3), konto: 'BARGELD' }),
+      buchung({ titel: 'Zinsen', typ: 'Einnahme', kategorie: 'Gehalt', betrag: 1250, datum: tag(2026, 12, 4), konto: 'TG' }),
+    ]
+    const text = csvText(original, konten as never)
+    expect(text.split('\r\n')[1].endsWith(';;Tagesgeld')).toBe(true)
+    expect(text.split('\r\n')[2].endsWith(';Tagesgeld;Girokonto')).toBe(true)
+    const e = gesamtLesen(text, { konten })
+    const ohneKennung = (b: Buchung) => ({ ...b, kennung: '' })
+    expect(e.buchungen.map(ohneKennung)).toEqual(original.map(ohneKennung))
+
+    // Ohne passende Konten: normale Buchungen, Hinweis in der Notiz
+    const fremd = gesamtLesen(text)
+    expect(fremd.buchungen[0]).toMatchObject({ kategorie: 'Sonstiges', notiz: 'Umbuchung nach „Tagesgeld“' })
+    expect(fremd.buchungen[0].gegenkonto).toBeUndefined()
+    expect(fremd.buchungen[2]).toMatchObject({ notiz: 'Konto: Portemonnaie' })
+    expect(fremd.buchungen[2].konto).toBeUndefined()
   })
 
   it('Excel-Datei mit BOM, CRLF und Feldern in Anführungszeichen', () => {

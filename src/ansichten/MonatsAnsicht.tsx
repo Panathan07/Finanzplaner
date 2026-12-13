@@ -2,13 +2,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   CalendarClock, ChevronLeft, ChevronRight, Circle, CircleArrowDown, CircleArrowUp, CircleCheck, Copy, Inbox, Pencil,
-  Plus, SlidersHorizontal, Trash,
+  PiggyBank, Plus, SlidersHorizontal, Trash,
 } from 'lucide-react'
 import { useDaten } from '../daten/DatenKontext'
-import { summe, type Buchung, type Dauerauftrag, type Vorlage } from '../daten/modelle'
+import { GIROKONTO, istUmbuchung, summe, type Buchung, type Dauerauftrag, type Vorlage } from '../daten/modelle'
 import { euro, type Cent } from '../logik/geld'
 import { gleicherMonat, monatsAnfang, monatsEnde, plusMonate } from '../logik/datum'
 import { geplanteTermine } from '../logik/planer'
+import { gespart, kontoListe, kontostand, sparquote, wirkung } from '../logik/konten'
 import { Dialog } from '../komponenten/Dialog'
 import { findeKategorie, Symbol } from '../komponenten/KategorieSymbol'
 import { Kopf, Leer, Sektion } from '../komponenten/Liste'
@@ -54,7 +55,7 @@ export function MonatsAnsicht() {
   const [mehrfachFragen, setMehrfachFragen] = useState(false)
 
   const buchungen = useMemo(() => bestand.buchungen.filter((b) => gleicherMonat(b.datum, monat)), [bestand.buchungen, monat])
-  const ausgabenListe = useMemo(() => buchungen.filter((b) => b.typ === 'Ausgabe'), [buchungen])
+  const ausgabenListe = useMemo(() => buchungen.filter((b) => b.typ === 'Ausgabe' && !istUmbuchung(b)), [buchungen])
   const einnahmen = summe(buchungen, 'Einnahme')
   const ausgaben = summe(buchungen, 'Ausgabe')
   const tage = useMemo(() => nachTagen(buchungen), [buchungen])
@@ -239,9 +240,15 @@ export function MonatsAnsicht() {
   ]
 
   // Geplante Termine aus Daueraufträgen (noch nicht eingetragen)
-  const planEin = geplant.filter((t) => t.auftrag.typ === 'Einnahme').reduce((s, t) => s + t.auftrag.betrag, 0)
-  const planAus = geplant.filter((t) => t.auftrag.typ === 'Ausgabe').reduce((s, t) => s + t.auftrag.betrag, 0)
+  const planEin = geplant.filter((t) => t.auftrag.typ === 'Einnahme' && !istUmbuchung(t.auftrag)).reduce((s, t) => s + t.auftrag.betrag, 0)
+  const planAus = geplant.filter((t) => t.auftrag.typ === 'Ausgabe' && !istUmbuchung(t.auftrag)).reduce((s, t) => s + t.auftrag.betrag, 0)
   const prognose = einnahmen - ausgaben + planEin - planAus
+  // Mit eingetragenem Stand des Girokontos: voraussichtlicher Kontostand statt Saldo (nur im laufenden Monat)
+  const giro = kontoListe(bestand.konten).find((k) => k.kennung === GIROKONTO)!
+  const giroHeute = gleicherMonat(Date.now(), monat) ? kontostand(giro, bestand.buchungen) : null
+  const giroPrognose = giroHeute === null ? null
+    : giroHeute + geplant.reduce((s, t) => s + wirkung(t.auftrag, GIROKONTO), 0)
+  const gespartBetrag = gespart(buchungen, bestand.konten)
 
   const animation = richtung > 0 ? 'monat-von-rechts' : richtung < 0 ? 'monat-von-links' : ''
 
@@ -263,7 +270,7 @@ export function MonatsAnsicht() {
           <button className="kopf-knopf" aria-label="Nächster Monat" onClick={() => wechsle(1)}><ChevronRight size={22} /></button>
         </div>
         <div className="zeile">
-          <ZusammenfassungKarte einnahmen={einnahmen} ausgabenListe={ausgabenListe} />
+          <ZusammenfassungKarte einnahmen={einnahmen} ausgabenListe={ausgabenListe} gespart={gespartBetrag} />
         </div>
       </Sektion>
       </div>
@@ -303,7 +310,11 @@ export function MonatsAnsicht() {
                 </button>
               ))}
             </div>
-            <p className="sektion-fuss">{`Voraussichtlicher Saldo am Monatsende: ${euro(prognose)}`}</p>
+            <p className="sektion-fuss">
+              {giroPrognose !== null
+                ? `Voraussichtlicher Stand des Girokontos am Monatsende: ${euro(giroPrognose)}`
+                : `Voraussichtlicher Saldo am Monatsende: ${euro(prognose)}`}
+            </p>
           </section>
         )}
 
@@ -382,9 +393,10 @@ export function MonatsAnsicht() {
 }
 
 /** Zusammenfassung oben: Ringdiagramm der Ausgaben links, Zahlen rechts. */
-function ZusammenfassungKarte({ einnahmen, ausgabenListe }: { einnahmen: Cent; ausgabenListe: Buchung[] }) {
+function ZusammenfassungKarte({ einnahmen, ausgabenListe, gespart: gespartBetrag }: { einnahmen: Cent; ausgabenListe: Buchung[]; gespart: Cent }) {
   const ausgaben = ausgabenListe.reduce((s, b) => s + b.betrag, 0)
   const saldoWert = einnahmen - ausgaben
+  const quote = sparquote(gespartBetrag, einnahmen)
   return (
     <div className="zusammenfassung">
       <AusgabenRing ausgaben={ausgabenListe} einnahmen={einnahmen} />
@@ -397,6 +409,15 @@ function ZusammenfassungKarte({ einnahmen, ausgabenListe }: { einnahmen: Cent; a
           <span className="mit-symbol rot"><CircleArrowUp size={16} /> Ausgaben</span>
           <span className="zahl fett">{euro(ausgaben)}</span>
         </div>
+        {gespartBetrag !== 0 && (
+          <div className="kennzahl" title="Umbuchungen auf Tagesgeld oder Depot – zählen nicht als Ausgabe">
+            <span className="mit-symbol akzent"><PiggyBank size={16} /> {gespartBetrag > 0 ? 'Gespart' : 'Entnommen'}</span>
+            <span className="zahl fett">
+              {euro(Math.abs(gespartBetrag))}
+              {quote !== null && gespartBetrag > 0 && <span className="klein zweit sparquote"> · {Math.round(quote * 100)} %</span>}
+            </span>
+          </div>
+        )}
         <hr className="trennlinie" />
         <div>
           <div className="klein zweit">Saldo</div>

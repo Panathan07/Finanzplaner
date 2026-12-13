@@ -6,8 +6,11 @@
  * Alles hier ist rein (keine Seiteneffekte) – Beträge in Cent, Zeitpunkte in Ortszeit (ms).
  */
 import {
+  BARGELD,
   FALLBACK,
+  GIROKONTO,
   istWiederkehrend,
+  UMBUCHUNG,
   neueKennung,
   type Buchung,
   type BuchungsTyp,
@@ -15,8 +18,10 @@ import {
   type Einheit,
   type EndeArt,
   type Kategorie,
+  type Konto,
   type Zeitpunkt,
 } from '../daten/modelle'
+import { kontoName } from './konten'
 import type { Cent } from './geld'
 import { monatsAnfang, plusJahre, plusMonate, tagesAnfang } from './datum'
 import { buchungsKennung, termine } from './planer'
@@ -67,11 +72,13 @@ export interface LeseOptionen {
   kategorien?: Pick<Kategorie, 'name' | 'typ'>[]
   /** „Heute“ (für „Eingetragen bis“ ohne Angabe, zweistellige Jahre, Erstellungszeit) */
   jetzt?: Zeitpunkt
+  /** Vorhandene Konten – Spalten „Konto“/„Gegenkonto“ enthalten deren Namen */
+  konten?: Pick<Konto, 'kennung' | 'name'>[]
 }
 
 // MARK: - Spalten
 
-export const spalten = ['Monat', 'Tag', 'Typ', 'Kategorie', 'Bezeichnung', 'Betrag', 'Wiederkehrend', 'Notiz', 'Dauerauftrag-ID']
+export const spalten = ['Monat', 'Tag', 'Typ', 'Kategorie', 'Bezeichnung', 'Betrag', 'Wiederkehrend', 'Notiz', 'Dauerauftrag-ID', 'Konto', 'Gegenkonto']
 export const auftragSpalten = ['Typ', 'Kategorie', 'Bezeichnung', 'Betrag', 'Rhythmus', 'Erster Termin',
   'Endet', 'Enddatum', 'Anzahl', 'Pausiert', 'Eingetragen bis', 'Notiz', 'ID']
 export const kategorieSpalten = ['Typ', 'Name', 'Symbol', 'Farbe', 'Position']
@@ -96,8 +103,9 @@ function maskieren(feld: string): string {
  * Tabelleninhalt: Semikolon als Trenner, Komma als Dezimalzeichen, BOM vorne, CRLF als Zeilenende
  * (so öffnet ein deutsches Excel die Datei direkt per Doppelklick korrekt).
  * Sortierung: zuerst nach Monat, innerhalb des Monats nach Datum.
+ * „Konto“ leer = Girokonto; „Gegenkonto“ gesetzt = Umbuchung zwischen eigenen Konten (Namen, keine Kontonummern).
  */
-export function csvText(buchungen: Buchung[]): string {
+export function csvText(buchungen: Buchung[], konten: Konto[] = []): string {
   const sortiert = [...buchungen].sort((a, b) => {
     const ma = monatsAnfang(a.datum), mb = monatsAnfang(b.datum)
     if (ma !== mb) return ma - mb
@@ -116,6 +124,8 @@ export function csvText(buchungen: Buchung[]): string {
       istWiederkehrend(b) ? 'ja' : 'nein',
       b.notiz,
       b.dauerauftragID ?? '',
+      b.konto ? kontoName(b.konto, konten) : '',
+      b.gegenkonto ? kontoName(b.gegenkonto, konten) : '',
     ]
     zeilen.push(felder.map(maskieren).join(';'))
   }
@@ -430,7 +440,22 @@ function feldLeser(zeile: string[]) {
   return (i: number | null): string => (i === null || i >= zeile.length ? '' : trimmen(zeile[i]))
 }
 
-function buchungenLesen(tabelle: string[][], versatz: number, zuordnen: Zuordnung): TeilErgebnis<Buchung> {
+/** Kontoname → Kennung (Name eines vorhandenen Kontos bzw. „Girokonto“/„Bargeld“); undefined = unbekannt */
+type KontoLeser = (name: string) => string | undefined
+function kontoLeser(konten: Pick<Konto, 'kennung' | 'name'>[]): KontoLeser {
+  return (name) => {
+    const n = name.trim().toLowerCase()
+    const k = konten.find((x) => x.name.trim().toLowerCase() === n)
+    if (k) return k.kennung
+    if (n === 'girokonto') return GIROKONTO
+    if (n === 'bargeld') return BARGELD
+    return undefined
+  }
+}
+
+const mitNotiz = (notiz: string, zusatz: string) => (notiz === '' ? zusatz : `${notiz} – ${zusatz}`)
+
+function buchungenLesen(tabelle: string[][], versatz: number, zuordnen: Zuordnung, kontoAus: KontoLeser): TeilErgebnis<Buchung> {
   if (tabelle.length === 0) throw new ImportFehler('leer')
   const spalte = spaltenFinder(tabelle[0])
   // Datum kommt aus „Monat“ + „Tag“ – ältere Dateien mit „Datum“-Spalte gehen weiterhin
@@ -446,6 +471,8 @@ function buchungenLesen(tabelle: string[][], versatz: number, zuordnen: Zuordnun
   const iWiederkehrend = spalte(['wiederkehrend', 'monatlich'])
   const iNotiz = spalte(['notiz', 'notizen', 'bemerkung', 'note'])
   const iAuftrag = spalte(['dauerauftrag-id', 'dauerauftrag', 'auftrag-id'])
+  const iKonto = spalte(['konto'])
+  const iGegenkonto = spalte(['gegenkonto', 'nach konto'])
 
   const ergebnis: TeilErgebnis<Buchung> = { zeilen: [], fehlerhafteZeilen: [] }
   tabelle.forEach((zeile, index) => {
@@ -462,9 +489,26 @@ function buchungenLesen(tabelle: string[][], versatz: number, zuordnen: Zuordnun
       return
     }
     // Ohne Typ-Spalte entscheidet das Vorzeichen: negativ = Ausgabe
-    const typ = typLesen(feld(iTyp)) ?? (roh < 0 ? 'Ausgabe' : 'Einnahme')
-    const [kategorie, notiz] = zuordnen(feld(iKategorie), typ, feld(iNotiz))
+    let typ = typLesen(feld(iTyp)) ?? (roh < 0 ? 'Ausgabe' : 'Einnahme')
     const auftragID = uuidLesen(feld(iAuftrag))
+
+    // Konten: unbekannte Namen bleiben in der Notiz, die Buchung zählt dann fürs Girokonto
+    const kontoText = feld(iKonto), gegenText = feld(iGegenkonto)
+    const von = kontoText === '' ? GIROKONTO : kontoAus(kontoText)
+    const nach = gegenText === '' ? null : kontoAus(gegenText)
+    const umbuchung = nach !== null && nach !== undefined && von !== undefined && nach !== von
+    let kategorie: string, notiz: string
+    if (umbuchung) {
+      typ = 'Ausgabe'
+      kategorie = UMBUCHUNG
+      notiz = feld(iNotiz)
+    } else {
+      // „Umbuchung“ ohne erkennbares Zielkonto wird eine normale Buchung
+      ;[kategorie, notiz] = zuordnen(nach === null ? feld(iKategorie) : '', typ, feld(iNotiz))
+      if (nach !== null) notiz = mitNotiz(notiz, `Umbuchung nach „${gegenText}“`)
+    }
+    if (von === undefined) notiz = mitNotiz(notiz, `Konto: ${kontoText}`)
+    const konto = von === undefined || von === GIROKONTO ? null : von
 
     ergebnis.zeilen.push({
       kennung: auftragID ? buchungsKennung(auftragID, datum) : neueKennung(),
@@ -477,6 +521,8 @@ function buchungenLesen(tabelle: string[][], versatz: number, zuordnen: Zuordnun
       // Buchungen aus einem Dauerauftrag nicht zusätzlich als „alt-wiederkehrend“ markieren
       wiederkehrend: auftragID === null && istJa(feld(iWiederkehrend)),
       dauerauftragID: auftragID,
+      ...(konto !== null ? { konto } : {}),
+      ...(umbuchung ? { gegenkonto: nach } : {}),
     })
   })
   return ergebnis
@@ -647,7 +693,7 @@ export function gesamtLesen(text: string, optionen: LeseOptionen = {}): GesamtEr
   const auftraege: Dauerauftrag[] = []
   for (const b of bloecke) {
     if (b.art === 'buchungen') {
-      const e = buchungenLesen(b.zeilen, b.start, zuordnen)
+      const e = buchungenLesen(b.zeilen, b.start, zuordnen, kontoLeser(optionen.konten ?? []))
       buchungen.push(...e.zeilen)
       fehler.push(...e.fehlerhafteZeilen)
     } else if (b.art === 'auftraege') {
@@ -829,11 +875,11 @@ export function beispielZeilen(art: ImportArt, jetzt: Zeitpunkt = Date.now()): s
       const m2 = monat(monatsAnfang(jetzt))
       const m1 = monat(plusMonate(monatsAnfang(jetzt), -1))
       return [
-        [m1, '1', 'Einnahme', 'Gehalt', 'Lohn', '2400,00', 'ja', '', ''],
-        [m1, '3', 'Ausgabe', 'Miete', 'Wohnung', '850,00', 'ja', '', ''],
-        [m1, '14', 'Ausgabe', 'Lebensmittel', 'Rewe', '43,20', 'nein', '', ''],
-        [m2, '1', 'Einnahme', 'Gehalt', 'Lohn', '2400,00', 'ja', '', ''],
-        [m2, '2', 'Ausgabe', 'Freizeit', 'Kino', '12,50', 'nein', 'mit Anna', ''],
+        [m1, '1', 'Einnahme', 'Gehalt', 'Lohn', '2400,00', 'ja', '', '', '', ''],
+        [m1, '3', 'Ausgabe', 'Miete', 'Wohnung', '850,00', 'ja', '', '', '', ''],
+        [m1, '14', 'Ausgabe', 'Lebensmittel', 'Rewe', '43,20', 'nein', '', '', '', ''],
+        [m2, '1', 'Einnahme', 'Gehalt', 'Lohn', '2400,00', 'ja', '', '', '', ''],
+        [m2, '2', 'Ausgabe', 'Freizeit', 'Kino', '12,50', 'nein', 'mit Anna', '', '', ''],
       ]
     }
     case 'auftraege': {
@@ -897,6 +943,10 @@ export function spaltenInfos(art: ImportArt): SpaltenInfo[] {
         notiz,
         { name: 'Dauerauftrag-ID', pflicht: false,
           text: 'Verknüpft die Buchung mit ihrem Dauerauftrag. Wird beim Export ausgefüllt – bei eigenen Zeilen leer lassen.' },
+        { name: 'Konto', pflicht: false,
+          text: 'Name des Kontos aus dem Tab „Vermögen“, z. B. „Bargeld“. Leer = Girokonto.' },
+        { name: 'Gegenkonto', pflicht: false,
+          text: 'Nur bei Umbuchungen zwischen eigenen Konten: wohin das Geld geht, z. B. „Tagesgeld“. Das Konto muss in der App angelegt sein.' },
       ]
     case 'auftraege':
       return [

@@ -1,11 +1,12 @@
-import { Calendar, BarChart3, CalendarClock, Table2, Settings } from 'lucide-react'
+import { Calendar, BarChart3, CalendarClock, Table2, Settings, Wallet } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
-export type Tab = 'monat' | 'jahr' | 'planung' | 'daten' | 'einstellungen'
+export type Tab = 'monat' | 'jahr' | 'vermoegen' | 'planung' | 'daten' | 'einstellungen'
 
 const tabs: { id: Tab; titel: string; symbol: LucideIcon }[] = [
   { id: 'monat', titel: 'Monat', symbol: Calendar },
   { id: 'jahr', titel: 'Jahr', symbol: BarChart3 },
+  { id: 'vermoegen', titel: 'Vermögen', symbol: Wallet },
   { id: 'planung', titel: 'Planung', symbol: CalendarClock },
   { id: 'daten', titel: 'Daten', symbol: Table2 },
   { id: 'einstellungen', titel: 'Einstellungen', symbol: Settings },

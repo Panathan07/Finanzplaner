@@ -198,7 +198,7 @@ export function geplanteTermine(auftraege: Dauerauftrag[], von: Zeitpunkt, bis: 
 }
 
 /** Felder, die beim Bearbeiten eines Dauerauftrags auf seine eingetragenen Buchungen übertragen werden können */
-const UEBERTRAGBAR = ['titel', 'betrag', 'typ', 'kategorie', 'notiz'] as const
+const UEBERTRAGBAR = ['titel', 'betrag', 'typ', 'kategorie', 'notiz', 'konto', 'gegenkonto'] as const
 
 /**
  * Änderungen am Dauerauftrag auf seine schon eingetragenen Buchungen übertragen (z. B. um einen Tippfehler zu
@@ -208,10 +208,12 @@ const UEBERTRAGBAR = ['titel', 'betrag', 'typ', 'kategorie', 'notiz'] as const
  */
 export function aufBuchungenAnwenden(
   alt: Dauerauftrag,
-  neu: Pick<Dauerauftrag, (typeof UEBERTRAGBAR)[number]>,
+  neu: Pick<Dauerauftrag, 'titel' | 'betrag' | 'typ' | 'kategorie' | 'notiz'> & Partial<Pick<Dauerauftrag, 'konto' | 'gegenkonto'>>,
   buchungen: readonly Buchung[],
 ): Buchung[] {
-  const felder = UEBERTRAGBAR.filter((f) => alt[f] !== neu[f])
+  // fehlend und null bedeuten dasselbe (Girokonto bzw. keine Umbuchung)
+  const wert = (e: Partial<Pick<Dauerauftrag, (typeof UEBERTRAGBAR)[number]>>, f: (typeof UEBERTRAGBAR)[number]) => e[f] ?? null
+  const felder = UEBERTRAGBAR.filter((f) => wert(alt, f) !== wert(neu, f))
   if (felder.length === 0) return []
   const kennung = alt.kennung.toUpperCase()
   const ergebnis: Buchung[] = []
@@ -219,8 +221,8 @@ export function aufBuchungenAnwenden(
     if (b.dauerauftragID?.toUpperCase() !== kennung) continue
     let geaendert: Buchung | null = null
     for (const f of felder) {
-      if (b[f] !== alt[f]) continue
-      geaendert = { ...(geaendert ?? b), [f]: neu[f] }
+      if (wert(b, f) !== wert(alt, f)) continue
+      geaendert = { ...(geaendert ?? b), [f]: wert(neu, f) }
     }
     if (geaendert) ergebnis.push(geaendert)
   }

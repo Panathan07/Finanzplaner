@@ -71,7 +71,7 @@ function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
   /** perAirDrop: Teilen-Menü (bietet AirDrop an) und danach ein Hinweis für das andere Gerät */
   async function exportieren(perAirDrop = false) {
     setMeldung(null)
-    const inhalt = csvText(aktuell.current.buchungen)
+    const inhalt = csvText(aktuell.current.buchungen, aktuell.current.konten)
     const name = dateiName()
     try {
       if (teilbar) {
@@ -129,7 +129,7 @@ function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
         else setBank(v)
         return
       }
-      const e = gesamtLesen(text, { kategorien: aktuell.current.kategorien })
+      const e = gesamtLesen(text, { kategorien: aktuell.current.kategorien, konten: aktuell.current.konten })
       if (e.istLeer) {
         setMeldung('In der Datei wurden keine lesbaren Daten gefunden.' + fehlerText(e.fehlerhafteZeilen)
           + (e.unbekannteTabellen > 0 ? ` ${e.unbekannteTabellen} Tabelle(n) wurden nicht erkannt – stimmen die Spaltennamen?` : ''))

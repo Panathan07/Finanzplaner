@@ -11,10 +11,10 @@ import { faelligeBuchungen, fortsetzen, istBeendet, rhythmusText, type Geplanter
 import { Kopf, Leer, Sektion } from '../komponenten/Liste'
 import { Segmente } from '../komponenten/Felder'
 import { Dialog } from '../komponenten/Dialog'
-import { KategorieSymbol, findeKategorie } from '../komponenten/KategorieSymbol'
+import { KategorieSymbol, symbolFuer } from '../komponenten/KategorieSymbol'
 import { DauerauftragFormular } from './planung/DauerauftragFormular'
 import { WertZeile } from './planung/Bausteine'
-import { abschnitte, betragMitVorzeichen, monatsSumme, statusText, vorschau } from './planung/hilfen'
+import { abschnitte, betragFarbe, betragMitVorzeichen, monatsSumme, statusText, umbuchungZiel, vorschau } from './planung/hilfen'
 import './planung/planung.css'
 import { useTab } from '../komponenten/TabSeiten'
 
@@ -111,8 +111,9 @@ function AuftraegeInhalt({ auftraege, bearbeiten, menueOeffnen }: {
   bearbeiten: (a: Dauerauftrag) => void
   menueOeffnen: (a: Dauerauftrag) => void
 }) {
+  const { bestand } = useDaten()
   const { aktive, pausierte, beendete } = abschnitte(auftraege)
-  const { einnahmen, ausgaben } = monatsSumme(aktive)
+  const { einnahmen, ausgaben, sparen } = monatsSumme(aktive, bestand.konten)
   const saldo = einnahmen - ausgaben
 
   return (
@@ -135,6 +136,9 @@ function AuftraegeInhalt({ auftraege, bearbeiten, menueOeffnen }: {
           <WertZeile titel="Saldo">
             <span className={`fett ${saldo >= 0 ? 'gruen' : 'rot'}`}>{euro(saldo)}</span>
           </WertZeile>
+          {sparen !== 0 && (
+            <WertZeile titel={sparen > 0 ? 'Sparen' : 'Entnehmen'}><span className="akzent">{euro(Math.abs(sparen))}</span></WertZeile>
+          )}
         </Sektion>
       )}
 
@@ -154,7 +158,8 @@ function AuftraegeInhalt({ auftraege, bearbeiten, menueOeffnen }: {
 /** Zeile eines Dauerauftrags – Tippen bearbeitet, Rechtsklick / langes Drücken öffnet das Menü */
 function AuftragZeile({ auftrag, oeffnen, menue }: { auftrag: Dauerauftrag; oeffnen: () => void; menue: () => void }) {
   const { bestand } = useDaten()
-  const kat = findeKategorie(bestand.kategorien, auftrag.kategorie, auftrag.typ)
+  const kat = symbolFuer(bestand.kategorien, auftrag)
+  const ziel = umbuchungZiel(auftrag, bestand.konten)
   const beendet = istBeendet(auftrag)
   const timer = useRef<number | null>(null)
   const langGedrueckt = useRef(false)
@@ -183,10 +188,10 @@ function AuftragZeile({ auftrag, oeffnen, menue }: { auftrag: Dauerauftrag; oeff
           <span className="abschneiden">{anzeigeTitel(auftrag)}</span>
           {auftrag.pausiert && <CirclePause size={14} className="pause-symbol" aria-label="Pausiert" />}
         </span>
-        <span className="klein zweit abschneiden">{statusText(auftrag)}</span>
+        <span className="klein zweit abschneiden">{ziel ? `${ziel} · ` : ''}{statusText(auftrag)}</span>
       </span>
       <span className="auftrag-rechts">
-        <span className={`zahl ${auftrag.typ === 'Einnahme' ? 'gruen' : 'rot'}`}>{betragMitVorzeichen(auftrag)}</span>
+        <span className={`zahl ${betragFarbe(auftrag)}`}>{betragMitVorzeichen(auftrag)}</span>
         <span className="winzig zweit">{rhythmusText(auftrag)}</span>
       </span>
     </button>
@@ -238,7 +243,8 @@ function VorschauInhalt({ auftraege, monate, setMonate, bearbeiten }: {
 function GeplantZeile({ termin, oeffnen }: { termin: GeplanterTermin; oeffnen: () => void }) {
   const { bestand } = useDaten()
   const a = termin.auftrag
-  const kat = findeKategorie(bestand.kategorien, a.kategorie, a.typ)
+  const kat = symbolFuer(bestand.kategorien, a)
+  const ziel = umbuchungZiel(a, bestand.konten)
   const datum = new Date(termin.datum).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'numeric' })
 
   return (
@@ -248,9 +254,9 @@ function GeplantZeile({ termin, oeffnen }: { termin: GeplanterTermin; oeffnen: (
       </span>
       <span className="auftrag-text wachsen">
         <span className="abschneiden">{anzeigeTitel(a)}</span>
-        <span className="klein zweit abschneiden">{datum} · {rhythmusText(a)}</span>
+        <span className="klein zweit abschneiden">{datum} · {ziel ?? rhythmusText(a)}</span>
       </span>
-      <span className={`zahl blass-betrag ${a.typ === 'Einnahme' ? 'gruen' : 'rot'}`}>{betragMitVorzeichen(a)}</span>
+      <span className={`zahl blass-betrag ${betragFarbe(a)}`}>{betragMitVorzeichen(a)}</span>
     </button>
   )
 }

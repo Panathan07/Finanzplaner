@@ -232,9 +232,9 @@ async function versuchen(konto: SyncKonto): Promise<{ lokalGeaendert: boolean; n
 
 function unterschiede(alt: SyncDaten, neu: SyncDaten): number {
   let n = 0
-  for (const art of ['buchungen', 'auftraege', 'vorlagen'] as const) {
-    const a = alt[art] as Record<string, unknown>
-    const b = neu[art] as Record<string, unknown>
+  for (const art of ['buchungen', 'auftraege', 'vorlagen', 'konten'] as const) {
+    const a = (alt[art] ?? {}) as Record<string, unknown>
+    const b = (neu[art] ?? {}) as Record<string, unknown>
     for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (!gleich(a[k], b[k])) n++
   }
   if (!gleich(alt.kategorien, neu.kategorien)) n++

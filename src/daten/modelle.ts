@@ -30,6 +30,10 @@ export interface Buchung {
   wiederkehrend: boolean
   /** Gehört zu diesem Dauerauftrag (null = einzelne Buchung) */
   dauerauftragID: string | null
+  /** Konto, auf dem die Buchung passiert (fehlt/null = Girokonto). Bei Umbuchungen: das Konto, von dem das Geld kommt. */
+  konto?: string | null
+  /** Gesetzt = Umbuchung zwischen eigenen Konten: Geld geht von `konto` nach `gegenkonto` (Typ dann immer „Ausgabe“) */
+  gegenkonto?: string | null
 }
 
 /** Wiederkehrende Einnahme oder Ausgabe (Gehalt, Miete, Abo …) */
@@ -51,6 +55,57 @@ export interface Dauerauftrag {
   /** Datum des zuletzt eingetragenen Termins – alles danach ist noch offen */
   gebuchtBis: Zeitpunkt | null
   erstelltAm: Zeitpunkt
+  /** wie bei der Buchung: Konto (fehlt/null = Girokonto) und – bei Umbuchungen, z. B. Sparrate – das Zielkonto */
+  konto?: string | null
+  gegenkonto?: string | null
+}
+
+// MARK: - Konten
+
+/** giro/tagesgeld/bar jetzt, depot vorgesehen für Aktien und ETFs */
+export type KontoArt = 'giro' | 'tagesgeld' | 'bar' | 'depot'
+
+/** Feste Kennungen: Girokonto und Bargeld gibt es höchstens einmal – so legen zwei Geräte nicht doppelt an */
+export const GIROKONTO = 'GIROKONTO'
+export const BARGELD = 'BARGELD'
+
+/** Prüfsumme einer Kontonummer zum Wiedererkennen beim Import (die IBAN selbst wird nie gespeichert) */
+export interface KontoErkennung {
+  salz: string
+  wert: string
+}
+
+/** Ein Topf mit Kontostand */
+export interface Konto {
+  kennung: string
+  name: string
+  art: KontoArt
+  /**
+   * Kontostand zu Beginn von `startDatum` (vor dessen Buchungen) – davor und danach rechnet die App mit den Buchungen.
+   * Setzen mit `mitStand` (logik/konten), damit später am selben Tag erfasste Buchungen noch zählen.
+   */
+  startSaldo: Cent
+  /** null = Stand noch nicht eingetragen */
+  startDatum: Zeitpunkt | null
+  erkennung: KontoErkennung[]
+  /** Zinssatz p. a. in Basispunkten (325 = 3,25 %) – nur für die Prognose */
+  zinssatz: number | null
+  ziel: { betrag: Cent; datum: Zeitpunkt | null } | null
+  farbe: string
+  archiviert: boolean
+  erstelltAm: Zeitpunkt
+}
+
+/** Kategorie, unter der Umbuchungen gespeichert werden (zählt nie zu Einnahmen oder Ausgaben) */
+export const UMBUCHUNG = 'Umbuchung'
+
+export function istUmbuchung(e: { gegenkonto?: string | null }): boolean {
+  return e.gegenkonto !== undefined && e.gegenkonto !== null
+}
+
+/** Konto einer Buchung bzw. eines Dauerauftrags (ohne Angabe: Girokonto) */
+export function kontoVon(e: { konto?: string | null }): string {
+  return e.konto ?? GIROKONTO
 }
 
 /** Vorlage für oft eingetragene Buchungen */
@@ -89,9 +144,14 @@ export function istWiederkehrend(b: Buchung): boolean {
   return b.wiederkehrend || b.dauerauftragID !== null
 }
 
-/** Summe aller Buchungen eines Typs */
-export function summe(liste: Buchung[], typ: BuchungsTyp): Cent {
-  return liste.reduce((s, b) => (b.typ === typ ? s + b.betrag : s), 0)
+/** Summe aller Buchungen eines Typs – ohne Umbuchungen zwischen eigenen Konten */
+export function summe(liste: readonly Buchung[], typ: BuchungsTyp): Cent {
+  return liste.reduce((s, b) => (b.typ === typ && !istUmbuchung(b) ? s + b.betrag : s), 0)
+}
+
+/** Nur echte Einnahmen und Ausgaben (ohne Umbuchungen) */
+export function ohneUmbuchungen<T extends { gegenkonto?: string | null }>(liste: readonly T[]): T[] {
+  return liste.filter((b) => !istUmbuchung(b))
 }
 
 /** Neue zufällige Kennung (UUID v4, Großbuchstaben wie in Swift) */

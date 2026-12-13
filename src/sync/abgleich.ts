@@ -9,7 +9,7 @@
  * - `gebuchtBis` von Daueraufträgen wird nie zurückgedreht.
  * - Gleichnamige Kategorien werden zusammengefasst; die kleinere Kennung gewinnt auf allen Geräten.
  */
-import type { Buchung, Dauerauftrag, Kategorie, Vorlage, Zeitpunkt } from '../daten/modelle'
+import type { Buchung, Dauerauftrag, Kategorie, Konto, Vorlage, Zeitpunkt } from '../daten/modelle'
 import { tagesAnfang } from '../logik/datum'
 
 export interface SyncDaten {
@@ -17,12 +17,14 @@ export interface SyncDaten {
   auftraege: Record<string, Dauerauftrag>
   vorlagen: Record<string, Vorlage>
   kategorien: Kategorie[]
+  /** Konten (fehlt in Dateien älterer App-Versionen) */
+  konten?: Record<string, Konto>
   /** Grabsteine: Kennung → Zeitpunkt der Löschung */
   geloescht: Record<string, Zeitpunkt>
 }
 
 export function leererStand(): SyncDaten {
-  return { buchungen: {}, auftraege: {}, vorlagen: {}, kategorien: [], geloescht: {} }
+  return { buchungen: {}, auftraege: {}, vorlagen: {}, kategorien: [], konten: {}, geloescht: {} }
 }
 
 /** Grabsteine, die älter sind, werden aufgeräumt */
@@ -35,6 +37,7 @@ export function kennungen(d: SyncDaten): Set<string> {
     ...Object.keys(d.auftraege),
     ...Object.keys(d.vorlagen),
     ...d.kategorien.map((k) => k.id),
+    ...Object.keys(d.konten ?? {}),
   ])
 }
 
@@ -120,7 +123,8 @@ export function zusammenfuehren(
   const buchungen = eintraegeZusammenfuehren(b.buchungen, lokal.buchungen, datei.buchungen, geloescht)
   const auftraege = eintraegeZusammenfuehren(b.auftraege, lokal.auftraege, datei.auftraege, geloescht)
   const vorlagen = eintraegeZusammenfuehren(b.vorlagen ?? {}, lokal.vorlagen ?? {}, datei.vorlagen ?? {}, geloescht)
-  for (const w of [buchungen, auftraege, vorlagen]) w.wiederbelebt.forEach((k) => wiederbelebt.add(k))
+  const konten = eintraegeZusammenfuehren(b.konten ?? {}, lokal.konten ?? {}, datei.konten ?? {}, geloescht)
+  for (const w of [buchungen, auftraege, vorlagen, konten]) w.wiederbelebt.forEach((k) => wiederbelebt.add(k))
 
   // „Eingetragen bis“ nie zurückdrehen – sonst würde ein Gerät schon eingetragene Termine erneut buchen
   for (const [k, a] of Object.entries(auftraege.ergebnis)) {
@@ -138,6 +142,7 @@ export function zusammenfuehren(
     auftraege: auftraege.ergebnis,
     vorlagen: vorlagen.ergebnis,
     kategorien: kat.liste,
+    konten: konten.ergebnis,
     geloescht: {},
   }
 

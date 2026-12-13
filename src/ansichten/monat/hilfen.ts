@@ -2,7 +2,7 @@
  * Reine Hilfen für die Monatsansicht, das Buchungsformular und die Vorlagen
  * (Port der Rechnungen aus MonatsView.swift, KategorieUebersicht.swift und Vorlagen.swift).
  */
-import { neueKennung, summe, type Buchung, type BuchungsTyp, type Vorlage, type Zeitpunkt } from '../../daten/modelle'
+import { istUmbuchung, neueKennung, summe, type Buchung, type BuchungsTyp, type Vorlage, type Zeitpunkt } from '../../daten/modelle'
 import { euro, type Cent } from '../../logik/geld'
 import { gleicherMonat, tagesAnfang } from '../../logik/datum'
 
@@ -96,12 +96,18 @@ export function loeschenTitel(anzahl: number): string {
 
 /** z. B. „3 Ausgaben (45,20 €) und 1 Einnahme (800,00 €) werden gelöscht. …“ */
 export function loeschenText(liste: readonly Buchung[]): string {
-  const aus = liste.filter((b) => b.typ === 'Ausgabe')
+  const umbuchungen = liste.filter(istUmbuchung)
+  const aus = liste.filter((b) => b.typ === 'Ausgabe' && !istUmbuchung(b))
   const ein = liste.filter((b) => b.typ === 'Einnahme')
   const teile: string[] = []
+  if (umbuchungen.length > 0) {
+    const s = umbuchungen.reduce((x, b) => x + b.betrag, 0)
+    teile.push(`${umbuchungen.length} ${umbuchungen.length === 1 ? 'Umbuchung' : 'Umbuchungen'} (${euro(s)})`)
+  }
   if (aus.length > 0) teile.push(`${aus.length} ${aus.length === 1 ? 'Ausgabe' : 'Ausgaben'} (${euro(summe(aus, 'Ausgabe'))})`)
   if (ein.length > 0) teile.push(`${ein.length} ${ein.length === 1 ? 'Einnahme' : 'Einnahmen'} (${euro(summe(ein, 'Einnahme'))})`)
-  return teile.join(' und ') + ' ' + (liste.length === 1 ? 'wird' : 'werden') + ' gelöscht. Das lässt sich nicht rückgängig machen.'
+  const aufzaehlung = teile.length > 1 ? `${teile.slice(0, -1).join(', ')} und ${teile[teile.length - 1]}` : teile[0]
+  return aufzaehlung + ' ' + (liste.length === 1 ? 'wird' : 'werden') + ' gelöscht. Das lässt sich nicht rückgängig machen.'
 }
 
 // MARK: - Vorlagen

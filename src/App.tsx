@@ -5,6 +5,7 @@ import { UpdateHinweis } from './komponenten/UpdateHinweis'
 import { MonatsAnsicht } from './ansichten/MonatsAnsicht'
 import { JahresAnsicht } from './ansichten/JahresAnsicht'
 import { PlanungsAnsicht } from './ansichten/PlanungsAnsicht'
+import { VermoegenAnsicht } from './ansichten/VermoegenAnsicht'
 import { DatenAnsicht } from './ansichten/DatenAnsicht'
 import { EinstellungenAnsicht } from './ansichten/EinstellungenAnsicht'
 import { DatenAnbieter, useDaten, useWert } from './daten/DatenKontext'
@@ -57,7 +58,7 @@ export default function App() {
   )
 }
 
-const TABS: readonly Tab[] = ['monat', 'jahr', 'planung', 'daten', 'einstellungen']
+const TABS: readonly Tab[] = ['monat', 'jahr', 'vermoegen', 'planung', 'daten', 'einstellungen']
 
 /**
  * Die Seiten werden genau einmal als Elemente erzeugt: Wechselt beim Wischen der aktive Tab,
@@ -66,6 +67,7 @@ const TABS: readonly Tab[] = ['monat', 'jahr', 'planung', 'daten', 'einstellunge
 const SEITEN: Record<Tab, ReactNode> = {
   monat: <main className="inhalt"><MonatsAnsicht /></main>,
   jahr: <main className="inhalt"><JahresAnsicht /></main>,
+  vermoegen: <main className="inhalt"><VermoegenAnsicht /></main>,
   planung: <main className="inhalt"><PlanungsAnsicht /></main>,
   daten: <main className="inhalt"><DatenAnsicht /></main>,
   einstellungen: <main className="inhalt"><EinstellungenAnsicht /></main>,

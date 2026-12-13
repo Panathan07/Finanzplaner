@@ -86,7 +86,7 @@ export function verlaufAus(buchungen: readonly Buchung[], jetzt: number = Date.n
   const eintraege: Verlauf = new Map()
   for (const b of buchungen) {
     const t = normalisiert(b.titel)
-    if (laenge(t) < 2 || b.kategorie === FALLBACK) continue
+    if (laenge(t) < 2 || b.kategorie === FALLBACK || (b.gegenkonto !== undefined && b.gegenkonto !== null)) continue
     const schluessel = b.typ + '|' + t
     let gewichte = eintraege.get(schluessel)
     if (!gewichte) eintraege.set(schluessel, (gewichte = new Map()))

@@ -1,5 +1,6 @@
 /** Reine Hilfen für die Jahresübersicht (Port aus JahresView.swift) */
-import { summe, type Buchung, type Zeitpunkt } from '../../daten/modelle'
+import { summe, type Buchung, type Konto, type Zeitpunkt } from '../../daten/modelle'
+import { gespart } from '../../logik/konten'
 
 export interface MonatsWert {
   /** Monatsanfang */
@@ -8,10 +9,12 @@ export interface MonatsWert {
   ausgaben: number
   anzahl: number
   saldo: number
+  /** Umbuchungen auf Sparkonten minus Entnahmen */
+  gespart: number
 }
 
 /** Einnahmen, Ausgaben und Anzahl für alle 12 Monate eines Jahres */
-export function monatsWerte(buchungen: Buchung[], jahr: number): MonatsWert[] {
+export function monatsWerte(buchungen: Buchung[], jahr: number, konten: readonly Konto[] = []): MonatsWert[] {
   const proMonat: Buchung[][] = Array.from({ length: 12 }, () => [])
   for (const b of buchungen) {
     const d = new Date(b.datum)
@@ -20,7 +23,10 @@ export function monatsWerte(buchungen: Buchung[], jahr: number): MonatsWert[] {
   return proMonat.map((liste, m) => {
     const einnahmen = summe(liste, 'Einnahme')
     const ausgaben = summe(liste, 'Ausgabe')
-    return { monat: new Date(jahr, m, 1).getTime(), einnahmen, ausgaben, anzahl: liste.length, saldo: einnahmen - ausgaben }
+    return {
+      monat: new Date(jahr, m, 1).getTime(), einnahmen, ausgaben, anzahl: liste.length, saldo: einnahmen - ausgaben,
+      gespart: gespart(liste, konten),
+    }
   })
 }
 

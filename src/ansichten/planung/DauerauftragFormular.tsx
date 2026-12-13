@@ -4,7 +4,8 @@
  */
 import { useState } from 'react'
 import { useDaten } from '../../daten/DatenKontext'
-import { buchungsTypen, FALLBACK, neueKennung, type BuchungsTyp, type Dauerauftrag, type Einheit, type EndeArt } from '../../daten/modelle'
+import { buchungsTypen, FALLBACK, GIROKONTO, istUmbuchung, kontoVon, neueKennung, UMBUCHUNG, type BuchungsTyp, type Dauerauftrag, type Einheit, type EndeArt } from '../../daten/modelle'
+import { kontoListe } from '../../logik/konten'
 import { betragBereinigen, betragFuerFeld } from '../../logik/betrag'
 import { ausIsoTag, isoTag, plusJahre, tagesAnfang } from '../../logik/datum'
 import { centAusText } from '../../logik/geld'
@@ -51,6 +52,23 @@ function Formular({ auftrag, schliessen }: { auftrag: Dauerauftrag | null; schli
     () => auftrag?.kategorie ?? listeFuer(kategorien, 'Ausgabe')[0]?.name ?? FALLBACK,
   )
   const [notiz, setNotiz] = useState(auftrag?.notiz ?? '')
+  // Konten: Sparrate als Umbuchung (z. B. Giro → Tagesgeld) oder Konto des Auftrags
+  const konten = kontoListe(bestand.konten).filter((k) => !k.archiviert || k.kennung === auftrag?.konto || k.kennung === auftrag?.gegenkonto)
+  const mehrereKonten = konten.length > 1
+  const [umbuchung, setUmbuchung] = useState(auftrag ? istUmbuchung(auftrag) : false)
+  const [konto, setKonto] = useState(auftrag ? kontoVon(auftrag) : GIROKONTO)
+  const [gegenkonto, setGegenkonto] = useState(
+    auftrag?.gegenkonto ?? konten.find((k) => k.art === 'tagesgeld')?.kennung ?? konten.find((k) => k.kennung !== GIROKONTO)?.kennung ?? GIROKONTO,
+  )
+  type Art = BuchungsTyp | 'Umbuchung'
+  const arten: Art[] = mehrereKonten || umbuchung ? [...buchungsTypen, 'Umbuchung'] : buchungsTypen
+  const umbuchungUngueltig = umbuchung && konto === gegenkonto
+  const kontoFelder = {
+    typ: umbuchung ? 'Ausgabe' as const : typ,
+    kategorie: umbuchung ? UMBUCHUNG : kategorie,
+    konto: konto === GIROKONTO ? null : konto,
+    gegenkonto: umbuchung ? gegenkonto : null,
+  }
 
   const [vorlage, setVorlage] = useState<RhythmusVorlage>(
     auftrag ? passendeVorlage(auftrag.intervall, auftrag.einheit) : 'monatlich',
@@ -76,7 +94,7 @@ function Formular({ auftrag, schliessen }: { auftrag: Dauerauftrag | null; schli
   const vergangene = auftrag === null ? termine(plan, null, gestern).length : 0
   /** Beim Bearbeiten: eingetragene Buchungen, die die geänderten Angaben übernehmen würden */
   const bisherige = auftrag && betrag !== null
-    ? aufBuchungenAnwenden(auftrag, { titel: titel.trim(), betrag, typ, kategorie, notiz }, bestand.buchungen)
+    ? aufBuchungenAnwenden(auftrag, { titel: titel.trim(), betrag, notiz, ...kontoFelder }, bestand.buchungen)
     : []
   /** Die nächsten Termine ab heute */
   const naechsteTermine = naechste(plan, 5, gestern)
@@ -98,12 +116,12 @@ function Formular({ auftrag, schliessen }: { auftrag: Dauerauftrag | null; schli
   }
 
   async function speichern() {
-    if (betrag === null || ladeText) return
+    if (betrag === null || ladeText || umbuchungUngueltig) return
     setLadeText('Wird gespeichert …')
     await zeichnenLassen()
     const sauberTitel = titel.trim()
     const felder = {
-      titel: sauberTitel, betrag, typ, kategorie, notiz,
+      titel: sauberTitel, betrag, notiz, ...kontoFelder,
       start: tagesAnfang(start), intervall, einheit, endeArt, ende, anzahl,
     }
 
@@ -152,11 +170,15 @@ function Formular({ auftrag, schliessen }: { auftrag: Dauerauftrag | null; schli
       offen
       // Escape bei offener Rückfrage schließt nur die Rückfrage
       schliessen={() => (loeschenFragen ? setLoeschenFragen(false) : schliessen())}
-      aktion={{ text: 'Sichern', ausfuehren: () => void speichern(), deaktiviert: betrag === null }}
+      aktion={{ text: 'Sichern', ausfuehren: () => void speichern(), deaktiviert: betrag === null || umbuchungUngueltig }}
     >
       <Sektion>
         <div className="zeile">
-          <Segmente werte={buchungsTypen} wert={typ} setzen={typSetzen} />
+          <Segmente
+            werte={arten}
+            wert={umbuchung ? 'Umbuchung' : typ}
+            setzen={(a: Art) => { if (a === 'Umbuchung') setUmbuchung(true); else { setUmbuchung(false); typSetzen(a) } }}
+          />
         </div>
         <label className="zeile betrag-gross">
           <input
@@ -178,17 +200,42 @@ function Formular({ auftrag, schliessen }: { auftrag: Dauerauftrag | null; schli
           <input
             className="eingabe"
             aria-label="Bezeichnung"
-            placeholder="z. B. Miete, Netflix, Gehalt"
+            placeholder={umbuchung ? 'z. B. Sparrate' : 'z. B. Miete, Netflix, Gehalt'}
             value={titel}
             onChange={(e) => setTitel(e.target.value)}
           />
         </div>
-        <Feld titel="Kategorie">
-          <KategorieSymbol kategorie={kat} groesse={26} />
-          <select value={kategorie} onChange={(e) => setKategorie(e.target.value)}>
-            {optionen.map((k) => <option key={k} value={k}>{k}</option>)}
-          </select>
-        </Feld>
+        {umbuchung ? (
+          <>
+            <Feld titel="Von">
+              <select value={konto} aria-label="Von Konto" onChange={(e) => setKonto(e.target.value)}>
+                {konten.map((k) => <option key={k.kennung} value={k.kennung}>{k.name}</option>)}
+              </select>
+            </Feld>
+            <Feld titel="Nach">
+              <select value={gegenkonto} aria-label="Nach Konto" onChange={(e) => setGegenkonto(e.target.value)}>
+                {konten.map((k) => <option key={k.kennung} value={k.kennung}>{k.name}</option>)}
+              </select>
+            </Feld>
+            {umbuchungUngueltig && <div className="zeile klein rot">Bitte zwei verschiedene Konten wählen.</div>}
+          </>
+        ) : (
+          <>
+            <Feld titel="Kategorie">
+              <KategorieSymbol kategorie={kat} groesse={26} />
+              <select value={kategorie} onChange={(e) => setKategorie(e.target.value)}>
+                {optionen.map((k) => <option key={k} value={k}>{k}</option>)}
+              </select>
+            </Feld>
+            {mehrereKonten && (
+              <Feld titel="Konto">
+                <select value={konto} aria-label="Konto" onChange={(e) => setKonto(e.target.value)}>
+                  {konten.map((k) => <option key={k.kennung} value={k.kennung}>{k.name}</option>)}
+                </select>
+              </Feld>
+            )}
+          </>
+        )}
         <div className="zeile">
           <textarea
             className="eingabe"

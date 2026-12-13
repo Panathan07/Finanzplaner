@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { symbolDaten, symboleBeobachten, symboleLaden } from '../logik/symbolLader'
-import type { BuchungsTyp, Kategorie } from '../daten/modelle'
+import { istUmbuchung, type BuchungsTyp, type Kategorie } from '../daten/modelle'
 
 /** Lucide-Symbol per Name – aus der beim Start geladenen Symboltabelle (eine Datei, offline verfügbar) */
 export function Symbol({ name, groesse = 20, farbe, strich = 2 }: { name: string; groesse?: number; farbe?: string; strich?: number }) {
@@ -21,6 +21,17 @@ export function KategorieSymbol({ kategorie, groesse = 36 }: { kategorie?: Pick<
       <Symbol name={kategorie?.symbol ?? 'circle-help'} groesse={Math.round(groesse * 0.5)} />
     </span>
   )
+}
+
+/** Symbol für Umbuchungen zwischen eigenen Konten */
+export const UMBUCHUNG_SYMBOL: Pick<Kategorie, 'symbol' | 'farbe'> = { symbol: 'arrow-right-left', farbe: '#5856D6' }
+
+/** Symbol einer Buchung bzw. eines Dauerauftrags: Kategorie – oder bei Umbuchungen das Umbuchungs-Symbol */
+export function symbolFuer(
+  alle: Kategorie[],
+  e: { kategorie: string; typ: BuchungsTyp; gegenkonto?: string | null },
+): Pick<Kategorie, 'symbol' | 'farbe'> | undefined {
+  return istUmbuchung(e) ? UMBUCHUNG_SYMBOL : findeKategorie(alle, e.kategorie, e.typ)
 }
 
 /** Kategorie per Name (und Typ) finden – wie `KategorienSpeicher.finde` */

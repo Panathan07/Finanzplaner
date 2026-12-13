@@ -5,7 +5,7 @@
  * (Kategorien, Basis-Stand des Abgleichs, lokale Sicherungen, Einstellungen …).
  */
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import type { Buchung, Dauerauftrag, Kategorie, Vorlage } from './modelle'
+import type { Buchung, Dauerauftrag, Kategorie, Konto, Vorlage } from './modelle'
 
 interface Schema extends DBSchema {
   buchungen: { key: string; value: Buchung; indexes: { datum: number } }
@@ -22,6 +22,8 @@ export interface Bestand {
   auftraege: Dauerauftrag[]
   vorlagen: Vorlage[]
   kategorien: Kategorie[]
+  /** Girokonto, Tagesgeld, Bargeld … (leer, solange keins angelegt ist) */
+  konten: Konto[]
 }
 
 const NAME = 'finanzplaner'
@@ -48,13 +50,14 @@ export async function schliessen(): Promise<void> {
 
 export async function bestandLaden(): Promise<Bestand> {
   const d = await db()
-  const [buchungen, auftraege, vorlagen, kategorien] = await Promise.all([
+  const [buchungen, auftraege, vorlagen, kategorien, konten] = await Promise.all([
     d.getAll('buchungen'),
     d.getAll('auftraege'),
     d.getAll('vorlagen'),
     d.get('werte', 'kategorien') as Promise<Kategorie[] | undefined>,
+    d.get('werte', 'konten') as Promise<Konto[] | undefined>,
   ])
-  return { buchungen, auftraege, vorlagen, kategorien: kategorien ?? [] }
+  return { buchungen, auftraege, vorlagen, kategorien: kategorien ?? [], konten: konten ?? [] }
 }
 
 /** Einträge anlegen oder ersetzen */
@@ -72,6 +75,10 @@ export async function kategorienSichern(liste: Kategorie[]): Promise<void> {
   await wertSetzen('kategorien', liste)
 }
 
+export async function kontenSichern(liste: Konto[]): Promise<void> {
+  await wertSetzen('konten', liste)
+}
+
 /** Ganzen Bestand in einem Rutsch ersetzen (nach Abgleich, Import „Ersetzen“, Wiederherstellen) */
 export async function bestandErsetzen(b: Bestand): Promise<void> {
   const d = await db()
@@ -85,6 +92,7 @@ export async function bestandErsetzen(b: Bestand): Promise<void> {
   for (const e of b.auftraege) schritte.push(tx.objectStore('auftraege').put(e))
   for (const e of b.vorlagen) schritte.push(tx.objectStore('vorlagen').put(e))
   schritte.push(tx.objectStore('werte').put(b.kategorien, 'kategorien'))
+  schritte.push(tx.objectStore('werte').put(b.konten ?? [], 'konten'))
   await Promise.all([...schritte, tx.done])
 }
 

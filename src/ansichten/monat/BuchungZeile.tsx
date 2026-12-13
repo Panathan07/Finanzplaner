@@ -1,9 +1,10 @@
 import { Repeat } from 'lucide-react'
 import { useDaten } from '../../daten/DatenKontext'
-import { anzeigeTitel, istWiederkehrend, type Buchung } from '../../daten/modelle'
-import { euro } from '../../logik/geld'
+import { anzeigeTitel, GIROKONTO, istWiederkehrend, kontoVon, type Buchung, type Konto } from '../../daten/modelle'
+import { kontoName } from '../../logik/konten'
+import { betragFarbe, betragMitVorzeichen, umbuchungZiel } from '../planung/hilfen'
 import { rhythmusText, type GeplanterTermin } from '../../logik/planer'
-import { findeKategorie, KategorieSymbol, Symbol } from '../../komponenten/KategorieSymbol'
+import { KategorieSymbol, Symbol, symbolFuer } from '../../komponenten/KategorieSymbol'
 import './monat.css'
 
 const GRAU = '#8E8E93'
@@ -17,9 +18,17 @@ function kurzTag(t: number): string {
  * Inhalt einer Buchungszeile: Kategorie-Symbol, Bezeichnung (⟳ bei wiederkehrend), Kategorie (· Datum)
  * und Betrag (grün = Einnahme, rot = Ausgabe). Gehört in eine `.zeile`.
  */
+/** Zweite Zeile: Kategorie (bzw. „Girokonto → Tagesgeld“), bei anderen Konten als dem Girokonto mit Kontoname */
+function unterzeile(b: Buchung, konten: readonly Konto[]): string {
+  const ziel = umbuchungZiel(b, konten)
+  if (ziel) return ziel
+  return kontoVon(b) === GIROKONTO ? b.kategorie : `${b.kategorie} · ${kontoName(b.konto, konten)}`
+}
+
 export function BuchungZeile({ buchung, zeigeDatum = true }: { buchung: Buchung; zeigeDatum?: boolean }) {
   const { bestand } = useDaten()
-  const kat = findeKategorie(bestand.kategorien, buchung.kategorie, buchung.typ)
+  const kat = symbolFuer(bestand.kategorien, buchung)
+  const text = unterzeile(buchung, bestand.konten)
   return (
     <div className="buchung-zeile">
       <KategorieSymbol kategorie={kat} />
@@ -29,12 +38,10 @@ export function BuchungZeile({ buchung, zeigeDatum = true }: { buchung: Buchung;
           {istWiederkehrend(buchung) && <Repeat size={11} className="zweit" aria-label="wiederkehrend" />}
         </div>
         <div className="klein zweit abschneiden">
-          {zeigeDatum ? `${buchung.kategorie} · ${kurzTag(buchung.datum)}` : buchung.kategorie}
+          {zeigeDatum ? `${text} · ${kurzTag(buchung.datum)}` : text}
         </div>
       </div>
-      <span className={`zahl buchung-betrag ${buchung.typ === 'Einnahme' ? 'gruen' : 'rot'}`}>
-        {(buchung.typ === 'Einnahme' ? '+ ' : '− ') + euro(buchung.betrag)}
-      </span>
+      <span className={`zahl buchung-betrag ${betragFarbe(buchung)}`}>{betragMitVorzeichen(buchung)}</span>
     </div>
   )
 }
@@ -43,8 +50,9 @@ export function BuchungZeile({ buchung, zeigeDatum = true }: { buchung: Buchung;
 export function GeplantZeile({ termin }: { termin: GeplanterTermin }) {
   const { bestand } = useDaten()
   const a = termin.auftrag
-  const kat = findeKategorie(bestand.kategorien, a.kategorie, a.typ)
+  const kat = symbolFuer(bestand.kategorien, a)
   const farbe = kat?.farbe ?? GRAU
+  const ziel = umbuchungZiel(a, bestand.konten)
   const tag = new Date(termin.datum).toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })
   return (
     <div className="buchung-zeile">
@@ -53,11 +61,9 @@ export function GeplantZeile({ termin }: { termin: GeplanterTermin }) {
       </span>
       <div className="wachsen">
         <div className="abschneiden">{anzeigeTitel(a)}</div>
-        <div className="klein zweit abschneiden">{`${tag} · ${rhythmusText(a)}`}</div>
+        <div className="klein zweit abschneiden">{`${tag} · ${ziel ?? rhythmusText(a)}`}</div>
       </div>
-      <span className={`zahl buchung-betrag blass ${a.typ === 'Einnahme' ? 'gruen' : 'rot'}`}>
-        {(a.typ === 'Einnahme' ? '+ ' : '− ') + euro(a.betrag)}
-      </span>
+      <span className={`zahl buchung-betrag blass ${betragFarbe(a)}`}>{betragMitVorzeichen(a)}</span>
     </div>
   )
 }

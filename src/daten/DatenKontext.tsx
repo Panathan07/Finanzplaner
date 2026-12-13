@@ -6,7 +6,7 @@
  * - Nach jeder Änderung durch den Nutzer wird `aenderungen` benachrichtigt (für die Synchronisierung).
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import type { Buchung, Dauerauftrag, Kategorie, Vorlage } from './modelle'
+import type { Buchung, Dauerauftrag, Kategorie, Konto, Vorlage } from './modelle'
 import * as speicher from './speicher'
 import type { Bestand } from './speicher'
 
@@ -27,6 +27,8 @@ export interface DatenAktionen {
   vorlagenSichern: (liste: Vorlage[]) => Promise<void>
   vorlagenLoeschen: (kennungen: string[]) => Promise<void>
   kategorienSetzen: (liste: Kategorie[]) => Promise<void>
+  /** Ganze Kontenliste ersetzen */
+  kontenSetzen: (liste: Konto[]) => Promise<void>
   /** Ganzen Bestand ersetzen (Import „Ersetzen“) – meldet eine Änderung */
   bestandErsetzen: (b: Bestand) => Promise<void>
   /** Bestand neu aus dem Speicher lesen (nach Abgleich oder Planer) – meldet keine Änderung */
@@ -85,6 +87,11 @@ export function DatenAnbieter({ start, children }: { start: Bestand; children: R
     async kategorienSetzen(liste) {
       setBestand((b) => ({ ...b, kategorien: liste }))
       await speicher.kategorienSichern(liste)
+      melden()
+    },
+    async kontenSetzen(liste) {
+      setBestand((b) => ({ ...b, konten: liste }))
+      await speicher.kontenSichern(liste)
       melden()
     },
     async bestandErsetzen(neu) {

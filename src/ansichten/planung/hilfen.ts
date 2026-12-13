@@ -1,7 +1,8 @@
 /** Reine Hilfen für den Tab „Planung“ (Port aus PlanungView.swift) */
-import type { Dauerauftrag, Zeitpunkt } from '../../daten/modelle'
+import { istUmbuchung, type Dauerauftrag, type Konto, type Zeitpunkt } from '../../daten/modelle'
 import { monatsAnfang, plusMonate, tagesAnfang } from '../../logik/datum'
 import { euro } from '../../logik/geld'
+import { artVon, istSparkonto, kontoName } from '../../logik/konten'
 import { geplanteTermine, istBeendet, naechsterTermin, proMonat, verbleibend, type GeplanterTermin } from '../../logik/planer'
 
 /** Aktiv (nach nächstem Termin sortiert), pausiert und beendet – wie in der App */
@@ -17,14 +18,18 @@ export function abschnitte(auftraege: Dauerauftrag[]) {
   return { aktive, pausierte, beendete }
 }
 
-/** Alle aktiven Aufträge auf einen Monat umgerechnet (Cent) */
-export function monatsSumme(aktive: Dauerauftrag[]): { einnahmen: number; ausgaben: number } {
-  let einnahmen = 0, ausgaben = 0
+/** Alle aktiven Aufträge auf einen Monat umgerechnet (Cent); Sparraten getrennt als „sparen“ */
+export function monatsSumme(aktive: Dauerauftrag[], konten: readonly Konto[] = []): { einnahmen: number; ausgaben: number; sparen: number } {
+  let einnahmen = 0, ausgaben = 0, sparen = 0
   for (const a of aktive) {
-    if (a.typ === 'Einnahme') einnahmen += proMonat(a)
+    if (istUmbuchung(a)) {
+      const von = istSparkonto(artVon(a.konto ?? 'GIROKONTO', konten)), nach = istSparkonto(artVon(a.gegenkonto!, konten))
+      if (!von && nach) sparen += proMonat(a)
+      else if (von && !nach) sparen -= proMonat(a)
+    } else if (a.typ === 'Einnahme') einnahmen += proMonat(a)
     else ausgaben += proMonat(a)
   }
-  return { einnahmen, ausgaben }
+  return { einnahmen, ausgaben, sparen }
 }
 
 export const datumKurz = (t: Zeitpunkt) => new Date(t).toLocaleDateString('de-DE')
@@ -40,9 +45,20 @@ export function statusText(a: Dauerauftrag): string {
   return text
 }
 
-/** „+ 12,00 €“ / „− 12,00 €“ */
-export function betragMitVorzeichen(a: Pick<Dauerauftrag, 'typ' | 'betrag'>): string {
+/** „+ 12,00 €“ / „− 12,00 €“ – Umbuchungen ohne Vorzeichen */
+export function betragMitVorzeichen(a: Pick<Dauerauftrag, 'typ' | 'betrag' | 'gegenkonto'>): string {
+  if (istUmbuchung(a)) return euro(a.betrag)
   return (a.typ === 'Einnahme' ? '+ ' : '− ') + euro(a.betrag)
+}
+
+/** Farbklasse für Beträge: grün/rot, Umbuchungen in der Akzentfarbe */
+export function betragFarbe(a: Pick<Dauerauftrag, 'typ' | 'gegenkonto'>): string {
+  return istUmbuchung(a) ? 'akzent' : a.typ === 'Einnahme' ? 'gruen' : 'rot'
+}
+
+/** „Girokonto → Tagesgeld“ für Umbuchungen, sonst null */
+export function umbuchungZiel(a: Pick<Dauerauftrag, 'konto' | 'gegenkonto'>, konten: readonly Konto[]): string | null {
+  return istUmbuchung(a) ? `${kontoName(a.konto, konten)} → ${kontoName(a.gegenkonto, konten)}` : null
 }
 
 export interface VorschauGruppe {
@@ -61,7 +77,7 @@ export function vorschau(auftraege: Dauerauftrag[], monate: number, jetzt: Zeitp
     let g = gruppen.get(m)
     if (!g) { g = { monat: m, termine: [], saldo: 0 }; gruppen.set(m, g) }
     g.termine.push(t)
-    g.saldo += t.auftrag.typ === 'Einnahme' ? t.auftrag.betrag : -t.auftrag.betrag
+    if (!istUmbuchung(t.auftrag)) g.saldo += t.auftrag.typ === 'Einnahme' ? t.auftrag.betrag : -t.auftrag.betrag
   }
   return [...gruppen.values()].sort((a, b) => a.monat - b.monat)
 }

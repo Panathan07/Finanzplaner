@@ -189,3 +189,34 @@ describe('Abgleich – zwei Geräte nacheinander', () => {
     expect(titel(nochmal)).toEqual(['A'])
   })
 })
+
+describe('Abgleich – Konten', () => {
+  const konto = (kennung: string, name: string) => ({
+    kennung, name, art: 'tagesgeld' as const, startSaldo: 0, startDatum: null, erkennung: [], zinssatz: null, ziel: null,
+    farbe: '#34C759', archiviert: false, erstelltAm: 0,
+  })
+
+  it('übernimmt neue Konten und Änderungen von beiden Seiten', () => {
+    const basis = stand([], { konten: { T: konto('T', 'Tagesgeld') } })
+    const lokal = stand([], { konten: { T: { ...konto('T', 'Tagesgeld'), startSaldo: 500 } } })
+    const datei = stand([], { konten: { T: konto('T', 'Tagesgeld'), B: konto('B', 'Bargeld') } })
+    const z = zusammenfuehren(basis, lokal, datei, true, JETZT)
+    expect(z.konten!.T.startSaldo).toBe(500)
+    expect(Object.keys(z.konten!).sort()).toEqual(['B', 'T'])
+  })
+
+  it('verliert keine Konten, wenn eine ältere App-Version die Datei ohne Konten geschrieben hat', () => {
+    const basis = stand([], { konten: { T: konto('T', 'Tagesgeld') } })
+    const lokal = stand([], { konten: { T: konto('T', 'Tagesgeld') } })
+    const alteDatei = stand()
+    delete alteDatei.konten
+    expect(Object.keys(zusammenfuehren(basis, lokal, alteDatei, true, JETZT).konten!)).toEqual(['T'])
+  })
+
+  it('löscht ein Konto per Grabstein', () => {
+    const basis = stand([], { konten: { T: konto('T', 'Tagesgeld') } })
+    const z = zusammenfuehren(basis, stand(), basis, true, JETZT)
+    expect(z.konten).toEqual({})
+    expect(z.geloescht.T).toBe(JETZT)
+  })
+})
