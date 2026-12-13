@@ -24,6 +24,16 @@ beforeAll(() => {
   Element.prototype.scrollIntoView ??= function () {}
   globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver
   globalThis.IntersectionObserver ??= class { observe() {} unobserve() {} disconnect() {} takeRecords() { return [] } } as unknown as typeof IntersectionObserver
+  // jsdoms Blob kann kein stream() (Browser schon) – die Verschlüsselung packt damit
+  if (!('stream' in Blob.prototype)) {
+    Object.defineProperty(Blob.prototype, 'stream', {
+      value(this: Blob) {
+        return new ReadableStream<Uint8Array>({
+          start: async (c) => { c.enqueue(new Uint8Array(await this.arrayBuffer())); c.close() },
+        })
+      },
+    })
+  }
   // Symbole werden aus einer Datei nachgeladen – im Test nicht nötig
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 404 })))
 })
