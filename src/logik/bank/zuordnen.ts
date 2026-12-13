@@ -16,3 +16,4 @@ export {
 } from './zuordnen/auftrag'
 export { type BankErgebnis, bankUebernehmen } from './zuordnen/uebernehmen'
 export { type Auszug, auszuege, startWahl, umbuchungGegen } from './zuordnen/konten'
+export { wertpapierAuswahl, wertpapierSetzen } from './zuordnen/depot'

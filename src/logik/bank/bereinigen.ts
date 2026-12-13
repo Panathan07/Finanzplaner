@@ -85,6 +85,8 @@ const MARKEN: [RegExp, string][] = [
   [/\bfressnapf\b/i, 'Fressnapf'], [/\bthalia\b/i, 'Thalia'], [/\btk maxx\b/i, 'TK Maxx'], [/\bprimark\b/i, 'Primark'],
   [/\bflixbus|flix ?train\b/i, 'Flix'], [/\blufthansa\b/i, 'Lufthansa'], [/\bryanair\b/i, 'Ryanair'],
   [/\bairbnb\b/i, 'Airbnb'], [/\bnintendo\b/i, 'Nintendo'], [/\bsony interactive|playstation\b/i, 'PlayStation'],
+  [/\bs[\s-]?broker\b/i, 'S Broker'], [/\bdeka(?:bank)?\b/i, 'Deka'], [/\bunion[\s-]?investment\b/i, 'Union Investment'],
+  [/\btrade[\s-]?republic\b/i, 'Trade Republic'], [/\bscalable[\s-]?capital\b/i, 'Scalable Capital'],
   [/\bhuk[- ]?coburg\b/i, 'HUK-COBURG'], [/\bgamestop\b/i, 'GameStop'], [/\bbooking\.com\b/i, 'Booking.com'], [/\bsteam\b|valve/i, 'Steam'],
 ]
 
@@ -298,7 +300,8 @@ export function notizFuer(zweck: string, titel: string): string {
   // Doppelte Stücke („Lieferando.de, Lieferando.de“) und solche, die nur die Bezeichnung wiederholen
   const titelKern = normal(titel).replace(/[^\p{L}\p{N}]/gu, '')
   const gesehen = new Set<string>()
-  t = t.split(/\s*,\s*/).filter((stueck) => {
+  // (Dezimalkomma „1,25“ trennt nichts)
+  t = t.split(/\s*(?:(?<!\d),|,(?!\d))\s*/).filter((stueck) => {
     const kern = normal(stueck).replace(/[^\p{L}\p{N}]/gu, '')
     if (kern === '' || gesehen.has(kern) || (titelKern.length >= 3 && kern.startsWith(titelKern))) return false
     gesehen.add(kern)

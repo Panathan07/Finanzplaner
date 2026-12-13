@@ -5,6 +5,8 @@ import { DatenAnsicht } from '../ansichten/DatenAnsicht'
 import { beispiel } from '../daten/beispiele.test-hilfe'
 import { GIROKONTO, kontoVon } from '../daten/modelle'
 import { erkennungMerken } from '../logik/bank/erkennung'
+import { neuesKonto } from '../logik/konten'
+import { neuesWertpapier } from '../logik/depot'
 import * as store from '../daten/store'
 import { zeigen } from './oberflaeche.test-hilfe'
 
@@ -73,6 +75,27 @@ describe('Oberfläche: Kontoauszug importieren', () => {
     const [b] = (await gespeichert()).buchungen
     expect(b).toMatchObject({ betrag: 30000, typ: 'Ausgabe', gegenkonto: 'TG' })
     expect(kontoVon(b)).toBe(GIROKONTO)
+  })
+
+  it('Kauf bei S Broker → Umbuchung ins Depot, Wertpapier erkannt und änderbar', async () => {
+    const depot = { ...neuesKonto('depot', 'S Broker Depot'), kennung: 'DS' }
+    const etf = { ...neuesWertpapier('DS', 'MSCI World ETF'), kennung: 'ETF', isin: 'IE00B4L5Y983' }
+    const aktie = { ...neuesWertpapier('DS', 'Musterfirma AG'), kennung: 'AKTIE' }
+    const csv = [KOPF, zeile('03.12.26', 'WERTPAPIERABRECHNUNG', 'Kauf ISIN IE00B4L5Y983 STK 2,5', 'S Broker AG & Co. KG', 'DE00500000940000000009', '-250,00')].join('\r\n')
+    const { nutzer, container, gespeichert } = await zeigen(<DatenAnsicht />, { konten: [depot], wertpapiere: [etf, aktie] })
+
+    await nutzer.upload(dateiFeld(container), new File([csv], 'auszug.csv', { type: 'text/csv' }))
+    expect(await screen.findByText(/Wertpapierkauf bei S Broker/)).toBeTruthy()
+    const wahl = screen.getByLabelText('Wertpapier') as HTMLSelectElement
+    expect(wahl.value).toBe('ETF')
+    await nutzer.selectOptions(wahl, 'Musterfirma AG')
+    await nutzer.click(screen.getByRole('button', { name: 'Übernehmen' }))
+
+    await waitFor(async () => expect((await gespeichert()).buchungen).toHaveLength(1))
+    const [b] = (await gespeichert()).buchungen
+    expect(b).toMatchObject({ betrag: 25000, typ: 'Ausgabe', gegenkonto: 'DS', wertpapier: 'AKTIE' })
+    // Stückzahl galt dem erkannten Wertpapier – nach dem Wechsel fällt sie weg
+    expect(b.stueck).toBeUndefined()
   })
 
   it('neue Kategorie direkt in der Vorschau anlegen – gilt für die Zeile und gleichnamige', async () => {

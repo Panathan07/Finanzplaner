@@ -7,6 +7,7 @@ import { artVon, istSparkonto, kontoName } from '../../konten'
 import { nummerNormal } from '../erkennung'
 import type { Bankumsatz } from '../sparkasse'
 import { type BankVorschau, type KontoKontext, type Posten, type Sicherheit } from './typen'
+import { depotFuer, depotUmsatz } from './depot'
 
 const UMBUCHUNG_WORT = /umbuchung|[üu]bertrag|sparen|sparplan|sparrate|tagesgeld|sparkonto|r[üu]cklage/i
 const ABHEBUNG = /bargeld|geldautomat|auszahlung/i
@@ -20,10 +21,13 @@ export function alsUmbuchung(b: Buchung, konto: string, abfluss: boolean, gegen:
   return { ...rest, typ: 'Ausgabe', kategorie: UMBUCHUNG, ...(von !== GIROKONTO ? { konto: von } : {}), gegenkonto: nach }
 }
 
-/** Normale Buchung auf dem Konto (ohne Umbuchung) */
+/** Normale Buchung auf dem Konto (ohne Umbuchung) – ein Wertpapier bleibt nur bei Einnahmen (Dividende) */
 export function alsNormal(b: Buchung, konto: string, typ: BuchungsTyp, kategorie: string): Buchung {
-  const { konto: _k, gegenkonto: _g, ...rest } = b
-  return { ...rest, typ, kategorie, ...(konto !== GIROKONTO ? { konto } : {}) }
+  const { konto: _k, gegenkonto: _g, stueck: _s, wertpapier, ...rest } = b
+  return {
+    ...rest, typ, kategorie, ...(konto !== GIROKONTO ? { konto } : {}),
+    ...(typ === 'Einnahme' && wertpapier ? { wertpapier } : {}),
+  }
 }
 
 /**
@@ -82,6 +86,20 @@ export function umbuchungErkennen(
   const frueher = gelernt.get(`${konto}|${abfluss ? '-' : '+'}|${normalisiert(titel)}`)
   if (frueher && gibt(frueher)) return { gegen: frueher, grund: 'wie bei früheren Umbuchungen', sicherheit: 'sicher' }
   const art = artVon(konto, ctx.konten)
+  // 3. Broker oder Fondsgesellschaft (S Broker, Deka …): Kauf/Sparplan → ins Depot, Verkauf → zurück
+  const depotFall = art === 'depot' ? null : depotUmsatz(u)
+  if (depotFall) {
+    // Dividenden und Gebühren sind keine Umbuchung – und ohne Depot auch nicht etwa aufs Tagesgeld
+    if (depotFall.art !== 'kauf' && depotFall.art !== 'verkauf') return null
+    const ziel = depotFuer(depotFall.anbieter, andere)
+    if (!ziel) return null
+    const was = depotFall.art === 'kauf' ? 'Wertpapierkauf' : 'Wertpapierverkauf'
+    return {
+      gegen: ziel.depot,
+      grund: `${was}${depotFall.anbieter ? ` bei ${depotFall.anbieter}` : ''}${ziel.sicher ? '' : ' – welches Depot? Bitte prüfen'}`,
+      sicherheit: ziel.sicher ? 'sicher' : 'pruefen',
+    }
+  }
   // 3. Abhebung am Geldautomaten → Bargeld
   if (abfluss && art === 'giro' && ABHEBUNG.test(u.buchungstext) && gibt(BARGELD)) {
     return { gegen: BARGELD, grund: 'Abhebung', sicherheit: 'sicher' }
@@ -120,6 +138,10 @@ export function umbuchungSetzen(posten: readonly Posten[], nr: number, gegen: st
     if (gegen === null) {
       return { ...p, buchung: alsNormal(p.buchung, p.konto, p.normal.typ, p.normal.kategorie), sicherheit: p.normal.sicherheit, umbuchungGrund: undefined }
     }
-    return { ...p, buchung: alsUmbuchung(p.buchung, p.konto, abfluss, gegen), sicherheit: 'sicher', umbuchungGrund: undefined, neuerAuftrag: null }
+    // Anderes Ziel → das erkannte Wertpapier (samt Stückzahl) gehört nicht mehr dazu
+    const bisher = istUmbuchung(p.buchung) ? (kontoVon(p.buchung) === p.konto ? p.buchung.gegenkonto : kontoVon(p.buchung)) : null
+    const { wertpapier: _w, stueck: _s, ...ohne } = p.buchung
+    const buchung = alsUmbuchung(bisher === gegen ? p.buchung : ohne, p.konto, abfluss, gegen)
+    return { ...p, buchung, sicherheit: 'sicher', umbuchungGrund: undefined, neuerAuftrag: null }
   })
 }

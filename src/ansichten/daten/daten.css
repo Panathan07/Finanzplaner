@@ -77,6 +77,10 @@
   -webkit-appearance: none; appearance: none; cursor: pointer;
 }
 .bank-kategorie .marke { margin-left: auto; }
+.bank-wertpapier-symbol {
+  width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; flex-shrink: 0;
+  color: var(--akzent); background: color-mix(in srgb, var(--akzent) 14%, transparent);
+}
 .bank-hinweis { font-size: 13px; color: var(--text-zweit); font-style: italic; }
 .marke.bank-sicher { color: var(--gruen); background: color-mix(in srgb, var(--gruen) 16%, transparent); }
 .marke.bank-wahrscheinlich { color: var(--akzent); background: color-mix(in srgb, var(--akzent) 14%, transparent); }

@@ -5,13 +5,14 @@ import {
 } from '../../../daten/modelle'
 import { tagesAnfang } from '../../datum'
 import { normalisiert, verlaufAus } from '../../vorschlag'
-import { wirkung } from '../../konten'
+import { artVon, wirkung } from '../../konten'
 import { bezeichnungFuer, notizFuer } from '../bereinigen'
 import type { BankDatei } from '../sparkasse'
 import {
   bankStandardErgaenzen, type BankVorschau, type Bestand, type KontoKontext, NUR_GIRO, type Posten, TAG,
 } from './typen'
-import { datumKurz, euroKurz, fenster, kategorieFuer, namenJeAuftrag, passtZumAuftrag } from './kategorie'
+import { datumKurz, euroKurz, fenster, kategorieFuer, namenJeAuftrag, passtZumAuftrag, vorhandeneZuThema } from './kategorie'
+import { depotUmsatz, stueckIn, wertpapierFuer, wertpapiereGelernt } from './depot'
 import { alsNormal, alsUmbuchung, namenGelernt, umbuchungenGelernt, umbuchungErkennen } from './umbuchung'
 
 export function bankVorschau(datei: BankDatei, bestand: Bestand, jetzt: Zeitpunkt = Date.now(), ctx: KontoKontext = NUR_GIRO): BankVorschau {
@@ -19,6 +20,9 @@ export function bankVorschau(datei: BankDatei, bestand: Bestand, jetzt: Zeitpunk
   const verlauf = verlaufAus(bestand.buchungen, jetzt)
   const gelernt = umbuchungenGelernt(bestand.buchungen)
   const namen = namenGelernt(bestand.buchungen)
+  const wertpapiere = bestand.wertpapiere ?? []
+  const papiereGelernt = wertpapiereGelernt(bestand.buchungen)
+  const hatDepot = ctx.konten.some((k) => k.art === 'depot' && !k.archiviert)
 
   // Vorhandene Buchungen zum Abgleich – je betroffenem Konto (Umbuchungen betreffen zwei)
   const vorhanden = new Map<string, Buchung[]>()
@@ -127,7 +131,18 @@ export function bankVorschau(datei: BankDatei, bestand: Bestand, jetzt: Zeitpunk
       // 5. Umbuchung zwischen eigenen Konten?
       const um = umbuchungErkennen(u, konto, titel, ctx, gelernt)
       if (um) {
-        const b = alsUmbuchung(buchung, konto, u.betrag < 0, um.gegen)
+        let b = alsUmbuchung(buchung, konto, u.betrag < 0, um.gegen)
+        let grund = um.grund
+        // Ins oder aus dem Depot: Wertpapier (ISIN, WKN, Name, wie früher, einziges) und Stückzahl
+        const depot = [um.gegen, konto].find((k) => artVon(k, ctx.konten) === 'depot')
+        if (depot) {
+          const wp = wertpapierFuer(u.zweck, erkannt.titel, wertpapiere.filter((w) => w.depot === depot), papiereGelernt)
+          if (wp) {
+            const stueck = stueckIn(u.zweck)
+            b = { ...b, wertpapier: wp.kennung, ...(stueck ? { stueck } : {}) }
+            grund += ` · Wertpapier ${wp.grund === 'wie früher' ? 'wie früher' : wp.grund === 'einziges Wertpapier' ? 'ist das einzige im Depot' : `über ${wp.grund === 'Name' ? 'den Namen' : `die ${wp.grund}`} erkannt`}`
+          }
+        }
         // Gegenbuchung derselben Umbuchung aus dem anderen Konto derselben Datei
         const spiegel = importUmbuchungen.find((x) => kontoVon(x) === kontoVon(b) && x.gegenkonto === b.gegenkonto
           && x.betrag === b.betrag && Math.abs(x.datum - b.datum) <= 3 * TAG)
@@ -136,7 +151,27 @@ export function bankVorschau(datei: BankDatei, bestand: Bestand, jetzt: Zeitpunk
           return { ...basis, buchung: b, status: 'doppelt', sicherheit: 'sicher', aktiv: false, hinweis: 'Gegenbuchung – die Umbuchung steht schon beim anderen Konto' }
         }
         importUmbuchungen.push(b)
-        return { ...basis, buchung: b, status: 'neu', sicherheit: um.sicherheit, aktiv: true, umbuchungGrund: um.grund }
+        return { ...basis, buchung: b, status: 'neu', sicherheit: um.sicherheit, aktiv: true, umbuchungGrund: grund }
+      }
+
+      // 6. Broker/Fondsgesellschaft, aber keine Umbuchung: Dividende, Gebühr – oder Kauf ohne Depot in der App
+      const depotFall = artVon(konto, ctx.konten) === 'depot' ? null : depotUmsatz(u)
+      if (depotFall?.art === 'ertrag' && typ === 'Einnahme') {
+        const k = vorhandeneZuThema(kategorien, 'Zinsen & Dividenden', 'Einnahme') ?? kategorie
+        const wp = wertpapierFuer(u.zweck, erkannt.titel, wertpapiere, papiereGelernt)
+        const b = { ...buchung, kategorie: k, ...(wp ? { wertpapier: wp.kennung } : {}) }
+        return { ...basis, normal: { ...normal, kategorie: k, sicherheit: 'sicher' }, buchung: b, status: 'neu', sicherheit: 'sicher', aktiv: true }
+      }
+      if (depotFall?.art === 'kosten' && typ === 'Ausgabe') {
+        const k = vorhandeneZuThema(kategorien, 'Steuern & Gebühren', 'Ausgabe') ?? kategorie
+        const b = { ...buchung, kategorie: k }
+        return { ...basis, normal: { ...normal, kategorie: k, sicherheit: 'wahrscheinlich' }, buchung: b, status: 'neu', sicherheit: 'wahrscheinlich', aktiv: true }
+      }
+      if ((depotFall?.art === 'kauf' || depotFall?.art === 'verkauf') && !hatDepot) {
+        return {
+          ...basis, buchung, status: 'neu', sicherheit: 'pruefen', aktiv: true,
+          hinweis: `${depotFall.art === 'kauf' ? 'Wertpapierkauf' : 'Wertpapierverkauf'}${depotFall.anbieter ? ` bei ${depotFall.anbieter}` : ''} erkannt – lege unter „Vermögen“ ein Depot an, dann wird daraus eine Umbuchung, die als „Gespart“ zählt.`,
+        }
       }
 
       return { ...basis, buchung, status: 'neu', sicherheit, aktiv: true }

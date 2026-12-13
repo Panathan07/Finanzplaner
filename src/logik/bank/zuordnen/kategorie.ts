@@ -16,7 +16,8 @@ const BUCHUNGSTEXT: [RegExp, string][] = [
   [/rente/i, 'Rente'],
 ]
 
-function vorhandeneZuThema(kategorien: readonly Kategorie[], name: string, typ: BuchungsTyp): string | null {
+/** Vorhandene Kategorie zu einem Thema („Steuern & Gebühren“ → z. B. „Gebühren“), sonst null */
+export function vorhandeneZuThema(kategorien: readonly Kategorie[], name: string, typ: BuchungsTyp): string | null {
   const th = THEMEN.find((x) => x.name === name && x.typ === typ)
   if (!th) return null
   return kategorien.find((k) => k.typ === typ && k.name !== FALLBACK && themaPasstZu(th, normalisiert(k.name)))?.name ?? null

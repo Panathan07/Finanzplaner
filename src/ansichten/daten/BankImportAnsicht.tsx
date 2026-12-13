@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Repeat } from 'lucide-react'
+import { ChartLine, Repeat } from 'lucide-react'
 import { GIROKONTO, istUmbuchung, type BuchungsTyp, type Einheit, type Konto, type Zeitpunkt } from '../../daten/modelle'
 import type { Bestand } from '../../daten/modelle'
 import { euro, type Cent } from '../../logik/geld'
@@ -9,7 +9,7 @@ import { nummerKurz, nummerNormal } from '../../logik/bank/erkennung'
 import type { BankDatei } from '../../logik/bank/sparkasse'
 import {
   aboMoeglich, auftragZuordnen, auszuege, bankVorschau, gleicheArt, istAboKategorie, neuenAuftragSetzen, passendeAuftraege,
-  startWahl, umbuchungGegen, titelSetzen, umbuchungSetzen, umbuchungsZiele,
+  startWahl, umbuchungGegen, titelSetzen, umbuchungSetzen, umbuchungsZiele, wertpapierAuswahl, wertpapierSetzen,
   type BankVorschau, type KontoKontext, type NeuerAuftrag, type Posten, type Sicherheit, type Status,
 } from '../../logik/bank/zuordnen'
 import { KategorieSymbol, symbolFuer } from '../../komponenten/KategorieSymbol'
@@ -279,6 +279,7 @@ export function BankImportAnsicht({ datei, treffer, bestand, jetzt, schliessen, 
               const opt = optionen(typ)
               if (!gegen && !opt.includes(b.kategorie)) opt.push(b.kategorie)
               const ziele = p.status === 'neu' || p.status === 'aehnlich' || gegen ? umbuchungsZiele(vorschau, p) : []
+              const papiere = p.status === 'neu' ? wertpapierAuswahl(p, ctx.konten, bestand.wertpapiere) : []
               return (
                 <div key={p.nr} className={`zeile bank-zeile${p.aktiv ? '' : ' bank-aus'}`}>
                   <input
@@ -339,6 +340,19 @@ export function BankImportAnsicht({ datei, treffer, bestand, jetzt, schliessen, 
                         ? <span className={`marke bank-${p.sicherheit}`}>{SICHERHEIT[p.sicherheit]}</span>
                         : <span className={`marke bank-${p.status}`}>{STATUS[p.status]}</span>}
                     </div>
+                    {papiere.length > 0 && (
+                      <div className="bank-kategorie bank-wertpapier">
+                        <span className="bank-wertpapier-symbol" aria-hidden="true"><ChartLine size={14} /></span>
+                        <select
+                          value={b.wertpapier ?? ''}
+                          aria-label="Wertpapier"
+                          onChange={(e) => setPosten((alt) => wertpapierSetzen(alt, p.nr, e.target.value || null))}
+                        >
+                          <option value="">Ohne Wertpapier</option>
+                          {papiere.map((w) => <option key={w.kennung} value={w.kennung}>{w.name}</option>)}
+                        </select>
+                      </div>
+                    )}
                     {p.hinweis && <div className="bank-hinweis">{p.hinweis}</div>}
                     {gegen && p.umbuchungGrund && <div className="bank-hinweis">Umbuchung erkannt: {p.umbuchungGrund}</div>}
                     <AuftragsTeil

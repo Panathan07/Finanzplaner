@@ -1,7 +1,7 @@
 /** Bank-Import: Typen der Vorschau und Standard-Kategorien für Bankfälle */
 import {
   FALLBACK, GIROKONTO, neueKennung, type Buchung, type BuchungsTyp, type Dauerauftrag, type Einheit, type Kategorie,
-  type Konto, type Zeitpunkt,
+  type Konto, type Wertpapier, type Zeitpunkt,
 } from '../../../daten/modelle'
 import type { Cent } from '../../geld'
 import { freieFarbe } from '../../kategorien'
@@ -94,6 +94,8 @@ export interface Bestand {
   buchungen: Buchung[]
   auftraege: Dauerauftrag[]
   kategorien: Kategorie[]
+  /** Wertpapiere der Depots – zum Zuordnen von Käufen, Verkäufen und Dividenden */
+  wertpapiere?: Wertpapier[]
 }
 
 export const TAG = 86_400_000
