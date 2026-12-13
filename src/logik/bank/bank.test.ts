@@ -7,7 +7,7 @@ import { istSparkasseExport, sparkasseLesen } from './sparkasse'
 import { notizFuer, persoenlichesEntfernen, titelFuer } from './bereinigen'
 import {
   aboMoeglich, auftragZuordnen, bankUebernehmen, bankVorschau, neuenAuftragSetzen, passendeAuftraege, rhythmusSchaetzen,
-  umbuchungSetzen, umbuchungsZiele, type KontoKontext,
+  auszuege, startWahl, umbuchungSetzen, umbuchungsZiele, type KontoKontext,
 } from './zuordnen'
 import { faelligeBuchungen } from '../planer'
 
@@ -305,7 +305,7 @@ describe('Konten beim Import', () => {
     expect(spar.buchung.konto).toBeUndefined()
     expect(spar).toMatchObject({ status: 'neu', aktiv: true, sicherheit: 'sicher' })
     expect(gegen).toMatchObject({ status: 'doppelt', aktiv: false, konto: 'TG' })
-    expect(zinsen.buchung).toMatchObject({ typ: 'Einnahme', kategorie: 'Zinsen & Dividenden', konto: 'TG' })
+    expect(zinsen.buchung).toMatchObject({ titel: 'Zinsen', typ: 'Einnahme', kategorie: 'Zinsen & Dividenden', konto: 'TG' })
     expect(zinsen.buchung.gegenkonto).toBeUndefined()
     expect(abheben.buchung).toMatchObject({ kategorie: 'Umbuchung', gegenkonto: 'BARGELD' })
     expect(rewe.buchung).toMatchObject({ typ: 'Ausgabe', kategorie: 'Lebensmittel' })
@@ -318,6 +318,9 @@ describe('Konten beim Import', () => {
     // Nochmal importieren: alles schon da (auch die Gegenbuchung im Tagesgeld)
     const nochmal = bankVorschau(sparkasseLesen(DATEI, jetzt), { buchungen: u.buchungen, auftraege: [], kategorien: u.kategorien }, jetzt, ctx([giro, tg, bar]))
     expect(nochmal.posten.map((p) => p.status)).toEqual(['doppelt', 'doppelt', 'doppelt', 'doppelt', 'doppelt'])
+    // schon eingetragene Umbuchungen erscheinen auch als Umbuchung
+    expect(nochmal.posten[0].buchung).toMatchObject({ kategorie: 'Umbuchung', gegenkonto: 'TG' })
+    expect(nochmal.posten[1].buchung).toMatchObject({ kategorie: 'Umbuchung', gegenkonto: 'TG' })
   })
 
   it('Umbuchung von Hand setzen und zurücknehmen', () => {
@@ -358,5 +361,23 @@ describe('Konten beim Import', () => {
     expect((await erkennungMerken(mitNr, ` ${TG_NR.toLowerCase()} `)).erkennung).toHaveLength(1)
     const treffer = await kontenErkennen([GIRO_NR, TG_NR, FREMD_NR, ''], [giro, mitNr])
     expect([...treffer]).toEqual([[TG_NR, 'TG']])
+  })
+})
+
+describe('Konten der Datei', () => {
+  const datei = (nummern: string[]) => ({ format: 'CAMT' as const, vorgemerkt: 0, fremdwaehrung: 0, fehlerhafteZeilen: [],
+    umsaetze: nummern.map((n) => ({ datum: 0, betrag: -100, gegenseite: '', zweck: '', buchungstext: '', auftragskonto: n })) })
+
+  it('gruppiert nach Auftragskonto und wählt vor', () => {
+    const liste = auszuege(datei(['A', 'B', 'A', 'A', 'C']), new Map([['C', 'TG']]))
+    expect(liste).toEqual([
+      { nummer: 'A', anzahl: 3, erkannt: null }, { nummer: 'B', anzahl: 1, erkannt: null }, { nummer: 'C', anzahl: 1, erkannt: 'TG' },
+    ])
+    expect([...startWahl(liste, [])]).toEqual([['A', GIROKONTO], ['B', null], ['C', 'TG']])
+    // Girokonto hat schon eine Nummer, die hier nicht vorkommt → unbekannte Konten sind neu
+    const giro = { ...neuesKonto('giro', undefined, 0), erkennung: [{ salz: 's', wert: 'w' }] }
+    expect([...startWahl(liste, [giro])]).toEqual([['A', null], ['B', null], ['C', 'TG']])
+    // ohne Nummern in der Datei: alles Girokonto
+    expect([...startWahl(auszuege(datei(['', '']), new Map()), [giro])]).toEqual([['', GIROKONTO]])
   })
 })

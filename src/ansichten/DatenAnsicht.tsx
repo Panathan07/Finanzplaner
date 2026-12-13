@@ -10,8 +10,13 @@ import { sichern } from '../daten/sicherung'
 import { csvText, dateiName, fehlerText, gesamtLesen, textAusBytes, uebernehmen, type GesamtErgebnis } from '../logik/csv'
 import { tabellenDatei, type TabellenFormat } from '../logik/mappe'
 import { istSparkasseExport, sparkasseLesen } from '../logik/bank/sparkasse'
-import { bankUebernehmen, bankVorschau, type BankVorschau, type Posten } from '../logik/bank/zuordnen'
-import { BankImportAnsicht } from './daten/BankImportAnsicht'
+import { bankUebernehmen, umbuchungGegen } from '../logik/bank/zuordnen'
+import { erkennungMerken, kontenErkennen } from '../logik/bank/erkennung'
+import type { BankDatei } from '../logik/bank/sparkasse'
+import { mitStand, neuesKonto } from '../logik/konten'
+import { BARGELD, GIROKONTO, type Konto } from '../daten/modelle'
+import type { Bestand } from '../daten/speicher'
+import { BankImportAnsicht, type BankAuswahl } from './daten/BankImportAnsicht'
 import { SyncAnsicht, zeitText } from './sync/SyncAnsicht'
 import { useSyncStatus } from '../sync/sync'
 import { BeispielAnsicht } from './daten/BeispielAnsicht'
@@ -49,7 +54,7 @@ function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
   const [ladeText, setLadeText] = useState<string | null>(null)
   const [meldung, setMeldung] = useState<string | null>(null)
   const [vorschau, setVorschau] = useState<GesamtErgebnis | null>(null)
-  const [bank, setBank] = useState<BankVorschau | null>(null)
+  const [bank, setBank] = useState<{ datei: BankDatei; treffer: Map<string, string>; bestand: Bestand; jetzt: number } | null>(null)
   const [teilbar] = useState(dateienTeilbar)
   const importFeld = useRef<HTMLInputElement>(null)
   const altFeld = useRef<HTMLInputElement>(null)
@@ -124,9 +129,15 @@ function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
       const text = textAusBytes(new Uint8Array(await datei.arrayBuffer()))
       // Kontoauszug der Sparkasse (CSV-CAMT / CSV-MT940) → eigene Vorschau
       if (istSparkasseExport(text)) {
-        const v = bankVorschau(sparkasseLesen(text, Date.now()), aktuell.current)
-        if (v.posten.length === 0) setMeldung('Im Kontoauszug wurden keine gebuchten Euro-Umsätze gefunden.')
-        else setBank(v)
+        const jetzt = Date.now()
+        const d = sparkasseLesen(text, jetzt)
+        if (d.umsaetze.length === 0) { setMeldung('Im Kontoauszug wurden keine gebuchten Euro-Umsätze gefunden.'); return }
+        // Eigene Konten wiedererkennen (Nummern bleiben nur im Speicher)
+        setLadeText('Konten werden erkannt …')
+        await zeichnenLassen()
+        const nummern = d.umsaetze.flatMap((u) => [u.auftragskonto ?? '', u.gegenkonto ?? ''])
+        const treffer = await kontenErkennen(nummern, aktuell.current.konten)
+        setBank({ datei: d, treffer, bestand: aktuell.current, jetzt })
         return
       }
       const e = gesamtLesen(text, { kategorien: aktuell.current.kategorien, konten: aktuell.current.konten })
@@ -178,7 +189,7 @@ function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
     }
   }
 
-  async function bankAusfuehren(v: BankVorschau, posten: Posten[]) {
+  async function bankAusfuehren({ vorschau: v, posten, neueKonten, zuordnung, staende }: BankAuswahl) {
     setBank(null)
     setLadeText('Umsätze werden übernommen …')
     await zeichnenLassen()
@@ -186,7 +197,34 @@ function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
       const b = aktuell.current
       await sichern('import', { bestand: b })
       const u = bankUebernehmen(b, v, posten)
-      await bestandErsetzen({ ...b, buchungen: u.buchungen, kategorien: u.kategorien, auftraege: u.auftraege })
+
+      // Konten: neue anlegen, Kontonummern (als Hash) merken, Stand laut Bank übernehmen
+      let konten: Konto[] = [...b.konten]
+      const holen = (kennung: string): Konto | undefined => konten.find((k) => k.kennung === kennung)
+        ?? neueKonten.find((k) => k.kennung === kennung)
+        ?? (kennung === GIROKONTO ? neuesKonto('giro') : kennung === BARGELD ? neuesKonto('bar') : undefined)
+      const setzen = (k: Konto) => {
+        konten = konten.some((x) => x.kennung === k.kennung) ? konten.map((x) => (x.kennung === k.kennung ? k : x)) : [...konten, k]
+      }
+      const benutzt = new Set(u.buchungen.flatMap((x) => [x.konto ?? GIROKONTO, x.gegenkonto ?? GIROKONTO]))
+      for (const k of neueKonten) if (benutzt.has(k.kennung) || zuordnung.some((z) => z.kennung === k.kennung)) setzen(k)
+      for (const z of zuordnung) {
+        const k = holen(z.kennung)
+        if (k) setzen(await erkennungMerken(k, z.nummer))
+      }
+      // Gegenkonto einer übernommenen Umbuchung ist ein eigenes Konto → Nummer merken (Bargeld hat keine)
+      for (const p of posten) {
+        const gegen = p.aktiv && p.status === 'neu' ? umbuchungGegen(p) : null
+        if (!gegen || gegen === BARGELD || p.nummern.gegen === '') continue
+        const k = holen(gegen)
+        if (k) setzen(await erkennungMerken(k, p.nummern.gegen))
+      }
+      for (const s of staende) {
+        const k = holen(s.kennung)
+        if (k) setzen(mitStand(k, s.stand, Date.now(), u.buchungen))
+      }
+
+      await bestandErsetzen({ ...b, buchungen: u.buchungen, kategorien: u.kategorien, auftraege: u.auftraege, konten })
       const eingetragen = await planerAusfuehren()
       if (eingetragen > 0) await neuLaden()
       const zeilen = [`Aus dem Kontoauszug übernommen: ${u.neueBuchungen} Buchung(en).`]
@@ -195,6 +233,9 @@ function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
       if (u.neueAuftraege > 0) zeilen.push(`${u.neueAuftraege} neue(r) Dauerauftrag/-aufträge angelegt.`)
       if (eingetragen > 0) zeilen.push(`${eingetragen} fällige Buchung(en) aus Daueraufträgen eingetragen.`)
       if (u.neueKategorien > 0) zeilen.push(`${u.neueKategorien} neue Kategorie(n) angelegt.`)
+      const neuAngelegt = konten.filter((k) => !b.konten.some((x) => x.kennung === k.kennung) && k.art !== 'giro')
+      if (neuAngelegt.length > 0) zeilen.push(`Neues Konto: ${neuAngelegt.map((k) => `„${k.name}“`).join(', ')} (im Tab „Vermögen“).`)
+      if (staende.length > 0) zeilen.push('Kontostand laut Bank übernommen.')
       const ausgelassen = posten.length - u.neueBuchungen - u.ersetzteBuchungen
       if (ausgelassen > 0) zeilen.push(`${ausgelassen} Umsatz/Umsätze nicht übernommen (schon vorhanden oder abgewählt).`)
       setMeldung(zeilen.join('\n'))
@@ -253,7 +294,7 @@ function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
       {/* CSV für Excel / LibreOffice */}
       <Sektion
         titel="Tabelle (CSV)"
-        fuss={'Der Export enthält alle Buchungen als Tabelle. Über „Teilen“ geht die Datei z. B. per AirDrop ans iPhone oder an den Mac – dort hier unter „Importieren“ einlesen. Der Import liest Buchungen – und aus älteren Exporten auch Kategorien und Daueraufträge. Die Tabelle wird an ihrer Kopfzeile erkannt.\nAuch Kontoauszüge der Sparkasse lassen sich importieren: im Online-Banking unter Umsätze › Export › „CSV-CAMT“ speichern und hier wählen. Kontonummern und Referenzen werden dabei weggelassen, die Kategorien automatisch vorgeschlagen.'}
+        fuss={'Der Export enthält alle Buchungen als Tabelle. Über „Teilen“ geht die Datei z. B. per AirDrop ans iPhone oder an den Mac – dort hier unter „Importieren“ einlesen. Der Import liest Buchungen – und aus älteren Exporten auch Kategorien und Daueraufträge. Die Tabelle wird an ihrer Kopfzeile erkannt.\nAuch Kontoauszüge der Sparkasse lassen sich importieren: im Online-Banking unter Umsätze › Export › „CSV-CAMT“ speichern und hier wählen. Kontonummern und Referenzen werden dabei weggelassen, die Kategorien automatisch vorgeschlagen. Die App erkennt, von welchem deiner Konten der Auszug stammt, und Umbuchungen zwischen deinen Konten.'}
       >
         <Zeile onClick={keineBuchungen ? undefined : () => void exportieren()}>
           <span className={`daten-aktion ${keineBuchungen ? 'daten-aus' : ''}`}><SquareArrowUp size={20} /> Buchungen exportieren</span>
@@ -349,7 +390,7 @@ function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
       )}
 
       {bank && (
-        <BankImportAnsicht vorschau={bank} schliessen={() => setBank(null)} uebernehmen={(p) => void bankAusfuehren(bank, p)} />
+        <BankImportAnsicht {...bank} schliessen={() => setBank(null)} uebernehmen={(a) => void bankAusfuehren(a)} />
       )}
 
       <LadeAnzeige text={ladeText} />

@@ -352,6 +352,10 @@ export function bankVorschau(datei: BankDatei, bestand: Bestand, jetzt: Zeitpunk
       const basis = { nr, konto, normal, nummern, bezug: null, neuerAuftrag: null }
       /** Wirkung einer vorhandenen Buchung auf dieses Konto – passt, wenn sie gleich dem Umsatz ist */
       const w = (b: Buchung) => wirkung(b, konto)
+      /** Anzeige eines schon eingetragenen Umsatzes: als Umbuchung, wenn er so eingetragen ist */
+      const wieVorhanden = (b: Buchung) => (istUmbuchung(b)
+        ? alsUmbuchung(buchung, konto, u.betrag < 0, u.betrag < 0 ? b.gegenkonto! : kontoVon(b))
+        : buchung)
       const frei = (b: Buchung) => !vergeben.has(`${konto}|${b.kennung}`)
       const belegen = (b: Buchung) => { vergeben.add(`${konto}|${b.kennung}`); genutzt.add(b.kennung) }
 
@@ -359,7 +363,7 @@ export function bankVorschau(datei: BankDatei, bestand: Bestand, jetzt: Zeitpunk
       const gleich = (vorhanden.get(`${konto}|${buchung.datum}|${u.betrag}|${normalisiert(titel)}`) ?? []).find(frei)
       if (gleich) {
         belegen(gleich)
-        return { ...basis, buchung, status: 'doppelt', sicherheit, aktiv: false, hinweis: 'Schon vorhanden' }
+        return { ...basis, buchung: wieVorhanden(gleich), status: 'doppelt', sicherheit, aktiv: false, hinweis: 'Schon vorhanden' }
       }
 
       // 2. Vom Dauerauftrag schon eingetragen: gleiche Wirkung aufs Konto, bis ±5 Tage –
@@ -372,7 +376,7 @@ export function bankVorschau(datei: BankDatei, bestand: Bestand, jetzt: Zeitpunk
       if (treffer) {
         belegen(treffer)
         const name = auftragName.get(treffer.dauerauftragID!) ?? anzeigeTitel(treffer)
-        return { ...basis, buchung, status: 'dauerauftrag', sicherheit, aktiv: false, hinweis: `Gehört zum Dauerauftrag „${name}“` }
+        return { ...basis, buchung: wieVorhanden(treffer), status: 'dauerauftrag', sicherheit, aktiv: false, hinweis: `Gehört zum Dauerauftrag „${name}“` }
       }
 
       // 3. Passt zu einem Dauerauftrag, nur der Betrag ist anders (Preiserhöhung, neue Miete …) – gleiches Zeitfenster
@@ -397,7 +401,7 @@ export function bankVorschau(datei: BankDatei, bestand: Bestand, jetzt: Zeitpunk
         belegen(aehnlich)
         if (istUmbuchung(aehnlich)) {
           return {
-            ...basis, buchung: alsUmbuchung(buchung, konto, u.betrag < 0, u.betrag < 0 ? aehnlich.gegenkonto! : kontoVon(aehnlich)),
+            ...basis, buchung: wieVorhanden(aehnlich),
             status: 'doppelt', sicherheit: 'sicher', aktiv: false,
             hinweis: `Umbuchung „${anzeigeTitel(aehnlich)}“ vom ${datumKurz(aehnlich.datum)} ist schon eingetragen`,
           }
@@ -648,4 +652,48 @@ export function bankUebernehmen(
     buchungen: [...buchungen.values()], kategorien, auftraege: [...auftraege.values()],
     neueBuchungen, ersetzteBuchungen, neueKategorien, angepassteAuftraege, neueAuftraege,
   }
+}
+
+// MARK: - Konten der Datei
+
+/** Ein Auftragskonto der Datei (eine Datei kann Umsätze mehrerer eigener Konten enthalten) */
+export interface Auszug {
+  /** Kontonummer – nur im Speicher; leer, wenn die Datei keine enthält */
+  nummer: string
+  anzahl: number
+  /** wiedererkanntes eigenes Konto (Kennung) */
+  erkannt: string | null
+}
+
+/** Auftragskonten der Datei, das mit den meisten Umsätzen zuerst */
+export function auszuege(datei: BankDatei, treffer: ReadonlyMap<string, string>): Auszug[] {
+  const anzahl = new Map<string, number>()
+  for (const u of datei.umsaetze) {
+    const n = nummerNormal(u.auftragskonto ?? '')
+    anzahl.set(n, (anzahl.get(n) ?? 0) + 1)
+  }
+  return [...anzahl].map(([nummer, n]) => ({ nummer, anzahl: n, erkannt: treffer.get(nummer) ?? null }))
+    .sort((a, b) => b.anzahl - a.anzahl)
+}
+
+/**
+ * Vorauswahl: erkannte Konten wie erkannt. Sonst das größte unbekannte Auftragskonto als Girokonto – wenn das
+ * Girokonto weder erkannt wurde noch schon eine gespeicherte Nummer hat –, alle übrigen als neues Konto (`null`).
+ */
+export function startWahl(liste: readonly Auszug[], konten: readonly Konto[]): Map<string, string | null> {
+  const wahl = new Map<string, string | null>()
+  const giro = konten.find((k) => k.kennung === GIROKONTO)
+  let giroFrei = !liste.some((a) => a.erkannt === GIROKONTO) && (giro?.erkennung.length ?? 0) === 0
+  for (const a of liste) {
+    if (a.erkannt) wahl.set(a.nummer, a.erkannt)
+    else if (giroFrei || a.nummer === '') { wahl.set(a.nummer, GIROKONTO); giroFrei = false }
+    else wahl.set(a.nummer, null)
+  }
+  return wahl
+}
+
+/** Das andere Konto einer Umbuchung aus Sicht des Postens (null = keine Umbuchung) */
+export function umbuchungGegen(p: Posten): string | null {
+  if (!istUmbuchung(p.buchung)) return null
+  return kontoVon(p.buchung) === p.konto ? p.buchung.gegenkonto! : kontoVon(p.buchung)
 }

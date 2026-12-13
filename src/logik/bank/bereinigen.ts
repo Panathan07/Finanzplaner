@@ -136,13 +136,15 @@ const TEXT_TITEL: [RegExp, string][] = [
 ]
 
 /** Bezeichnung der Buchung – kurz, ohne persönliche Nummern; Namen von Personen bleiben */
-export function titelFuer(u: Pick<Bankumsatz, 'gegenseite' | 'zweck' | 'buchungstext'>): string {
+export function titelFuer(u: Pick<Bankumsatz, 'gegenseite' | 'zweck' | 'buchungstext'> & { betrag?: number }): string {
   if (u.gegenseite !== '' && DIENSTLEISTER.test(u.gegenseite)) {
     const h = haendlerAusZweck(u.zweck)
     if (h) return h
   }
   const name = u.gegenseite !== '' ? nameBereinigen(u.gegenseite) : ''
   if (name !== '') return name
+  // Gutschrift beim Abschluss (z. B. auf dem Tagesgeld) sind Zinsen, keine Kontoführung
+  if ((u.betrag ?? 0) > 0 && /abschluss|zins/i.test(`${u.buchungstext} ${u.zweck}`)) return 'Zinsen'
   for (const [muster, titel] of TEXT_TITEL) if (muster.test(u.buchungstext) || muster.test(u.zweck)) return titel
   const ausZweck = persoenlichesEntfernen(u.zweck).split(/[,;]/)[0].trim()
   if (ausZweck.length >= 2) return kuerzen(ausZweck, 40)

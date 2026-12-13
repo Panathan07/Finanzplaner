@@ -95,6 +95,12 @@ export function KontoFormular({ konto, art: startArt, schliessen, angelegt }: {
     schliessen()
   }
 
+  function nummerVergessen() {
+    if (!konto) return
+    void kontenSetzen(vorhanden.map((k) => (k.kennung === konto.kennung ? { ...k, erkennung: [] } : k)))
+    schliessen()
+  }
+
   function loeschen() {
     if (!konto) return
     void kontenSetzen(vorhanden.filter((k) => k.kennung !== konto.kennung))
@@ -177,6 +183,12 @@ export function KontoFormular({ konto, art: startArt, schliessen, angelegt }: {
               )}
             </>
           )}
+        </Sektion>
+      )}
+
+      {konto && konto.erkennung.length > 0 && (
+        <Sektion fuss="Beim Import eines Kontoauszugs erkennt die App dieses Konto wieder. Gespeichert ist dafür nur ein verschlüsselter Fingerabdruck der Kontonummer, nicht die Nummer selbst.">
+          <ZeilenKnopf onClick={nummerVergessen}>Kontonummer vergessen</ZeilenKnopf>
         </Sektion>
       )}
 
