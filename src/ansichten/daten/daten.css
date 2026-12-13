@@ -62,6 +62,12 @@
 .bank-mitte { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .bank-oben { display: flex; align-items: baseline; gap: 8px; }
 .bank-titel { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bank-titel-feld {
+  font: inherit; font-weight: 500; font-size: max(16px, 1em); color: inherit; background: none;
+  border: none; border-bottom: 1px dashed transparent; border-radius: 0; padding: 0; margin: 0; outline: none;
+}
+.bank-titel-feld:hover { border-bottom-color: var(--text-zweit); }
+.bank-titel-feld:focus { border-bottom: 1px solid var(--akzent); text-overflow: clip; }
 .bank-betrag { flex: none; font-variant-numeric: tabular-nums; }
 .bank-plus { color: var(--gruen); }
 .bank-unter { font-size: 13px; color: var(--text-zweit); overflow-wrap: anywhere; }

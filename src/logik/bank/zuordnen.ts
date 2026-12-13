@@ -13,7 +13,7 @@ import { termine } from '../planer'
 import { freieFarbe } from '../kategorien'
 import { normalisiert, THEMEN, themaPasstZu, verlaufAus, vorschlagen, type Thema } from '../vorschlag'
 import { artVon, istSparkonto, kontoName, wirkung } from '../konten'
-import { notizFuer, titelFuer } from './bereinigen'
+import { bezeichnungFuer, notizFuer } from './bereinigen'
 import { nummerNormal } from './erkennung'
 import type { BankDatei, Bankumsatz } from './sparkasse'
 
@@ -242,6 +242,35 @@ function alsNormal(b: Buchung, konto: string, typ: BuchungsTyp, kategorie: strin
   return { ...rest, typ, kategorie, ...(konto !== GIROKONTO ? { konto } : {}) }
 }
 
+/**
+ * Umbenennungen lernen: erkannte Bezeichnung (normalisiert) → deine Bezeichnung.
+ * Bei mehreren Buchungen derselben Gegenseite zählt die jüngste.
+ */
+export function namenGelernt(buchungen: readonly Buchung[]): Map<string, string> {
+  const m = new Map<string, string>()
+  for (const b of [...buchungen].sort((a, c) => a.datum - c.datum)) {
+    if (b.bankName) m.set(normalisiert(b.bankName), b.titel)
+  }
+  for (const [erkannt, titel] of m) if (normalisiert(titel) === erkannt) m.delete(erkannt)
+  return m
+}
+
+/**
+ * Neue Bezeichnung für diesen Posten und alle neuen derselben Gegenseite (gleiche erkannte Bezeichnung).
+ * Beim nächsten Import wird sie über `bankName` wiedererkannt.
+ */
+export function titelSetzen(posten: readonly Posten[], nr: number, titel: string): Posten[] {
+  const neu = titel.trim().replace(/\s+/g, ' ')
+  const ziel = posten.find((p) => p.nr === nr)
+  if (!ziel || neu === '') return [...posten]
+  const erkannt = ziel.buchung.bankName ? normalisiert(ziel.buchung.bankName) : null
+  return posten.map((p) => {
+    const gruppe = p.nr === nr || (erkannt !== null && (p.status === 'neu' || p.status === 'aehnlich')
+      && !!p.buchung.bankName && normalisiert(p.buchung.bankName) === erkannt)
+    return gruppe ? { ...p, buchung: { ...p.buchung, titel: neu } } : p
+  })
+}
+
 /** Gelernte Umbuchungen: Konto|Richtung|Bezeichnung → anderes Konto */
 function umbuchungenGelernt(buchungen: readonly Buchung[]): Map<string, string> {
   const m = new Map<string, string>()
@@ -317,6 +346,7 @@ export function bankVorschau(datei: BankDatei, bestand: Bestand, jetzt: Zeitpunk
   const { liste: kategorien, neu: neueKategorien } = bankStandardErgaenzen(bestand.kategorien)
   const verlauf = verlaufAus(bestand.buchungen, jetzt)
   const gelernt = umbuchungenGelernt(bestand.buchungen)
+  const namen = namenGelernt(bestand.buchungen)
 
   // Vorhandene Buchungen zum Abgleich – je betroffenem Konto (Umbuchungen betreffen zwei)
   const vorhanden = new Map<string, Buchung[]>()
@@ -342,13 +372,15 @@ export function bankVorschau(datei: BankDatei, bestand: Bestand, jetzt: Zeitpunk
       const konto = ctx.kontoVon(u)
       const nummern = { konto: u.auftragskonto ?? '', gegen: u.gegenkonto ?? '' }
       const typ: BuchungsTyp = u.betrag < 0 ? 'Ausgabe' : 'Einnahme'
-      const titel = titelFuer(u)
-      const notiz = notizFuer(u.zweck, titel)
+      const erkannt = bezeichnungFuer(u)
+      const titel = namen.get(normalisiert(erkannt.titel)) ?? erkannt.titel
+      const rest = notizFuer(u.zweck, erkannt.titel)
+      const notiz = erkannt.firma ? (rest ? `${erkannt.firma} · ${rest}` : erkannt.firma) : rest
       const { kategorie, sicherheit } = kategorieFuer(titel, notiz, u.buchungstext, typ, verlauf, kategorien)
       const normal = { typ, kategorie, sicherheit }
       const buchung: Buchung = alsNormal({
         kennung: neueKennung(), titel, betrag: Math.abs(u.betrag), datum: tagesAnfang(u.datum), typ, kategorie, notiz,
-        wiederkehrend: false, dauerauftragID: null,
+        wiederkehrend: false, dauerauftragID: null, bankName: erkannt.titel,
       }, konto, typ, kategorie)
       const basis = { nr, konto, normal, nummern, bezug: null, neuerAuftrag: null }
       /** Wirkung einer vorhandenen Buchung auf dieses Konto – passt, wenn sie gleich dem Umsatz ist */

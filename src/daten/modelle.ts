@@ -34,6 +34,11 @@ export interface Buchung {
   konto?: string | null
   /** Gesetzt = Umbuchung zwischen eigenen Konten: Geld geht von `konto` nach `gegenkonto` (Typ dann immer „Ausgabe“) */
   gegenkonto?: string | null
+  /**
+   * Bank-Import: automatisch erkannte Bezeichnung (ohne Nummern). Weicht `titel` davon ab, hast du umbenannt –
+   * der nächste Import übernimmt deine Bezeichnung für dieselbe Gegenseite.
+   */
+  bankName?: string | null
 }
 
 /** Wiederkehrende Einnahme oder Ausgabe (Gehalt, Miete, Abo …) */

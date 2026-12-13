@@ -203,7 +203,8 @@ five guys,hans im glück,peter pane,vapiano,l'osteria,osteria,block house,nordse
 call a pizza,joey's,backwerk,kamps,ditsch,currywurst,pommes,imbiss,snack,sushi,ramen,pho,thai,inder,indisch,
 italiener,grieche,mexikaner,chinese,asiate,vietnamese,tapas,steakhouse,steak,food truck,foodtruck,kantine,mensa,
 café,cafe,kaffee,cappuccino,latte,starbucks,coffee,tchibo,bistro,trattoria,brunch,frühstück,mittagessen,abendessen,
-essen gehen,essen bestellt,lieferando,wolt,uber eats,take away,to go,bubble tea,eis,eisdiele,eiscafé,crêpes,waffel
+essen gehen,essen bestellt,lieferando,wolt,uber eats,take away,to go,bubble tea,eis,eisdiele,eiscafé,crêpes,waffel,
+gastro,gastronomie,gaststätte,gasthaus,gasthof,wirtshaus,kneipe,biergarten,brauhaus,systemgastronomie
 `),  // SF: fork.knife
   thema("Transport", 'Ausgabe', 'car', "auto,mobilität,verkehr,fahrtkosten,fahrten,tanken,öpnv,fahrkarten",
     `tanken,tankstelle,benzin,diesel,e10,aral,shell,esso,avia,star tankstelle,deutsche bahn,bahn,db,bahncard,ice,

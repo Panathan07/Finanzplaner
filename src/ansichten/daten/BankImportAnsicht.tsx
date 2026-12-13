@@ -10,7 +10,7 @@ import { nummerKurz, nummerNormal } from '../../logik/bank/erkennung'
 import type { BankDatei } from '../../logik/bank/sparkasse'
 import {
   aboMoeglich, auftragZuordnen, auszuege, bankVorschau, gleicheArt, istAboKategorie, neuenAuftragSetzen, passendeAuftraege,
-  startWahl, umbuchungGegen, umbuchungSetzen, umbuchungsZiele,
+  startWahl, umbuchungGegen, titelSetzen, umbuchungSetzen, umbuchungsZiele,
   type BankVorschau, type KontoKontext, type NeuerAuftrag, type Posten, type Sicherheit, type Status,
 } from '../../logik/bank/zuordnen'
 import { KategorieSymbol, symbolFuer } from '../../komponenten/KategorieSymbol'
@@ -138,6 +138,7 @@ export function BankImportAnsicht({ datei, treffer, bestand, jetzt, schliessen, 
   if (vorschau.vorgemerkt > 0) hinweise.push(`${vorschau.vorgemerkt} vorgemerkte Umsätze ausgelassen (kommen beim nächsten Export gebucht).`)
   if (vorschau.fremdwaehrung > 0) hinweise.push(`${vorschau.fremdwaehrung} Umsätze in fremder Währung ausgelassen.`)
   if (vorschau.fehlerhafteZeilen.length > 0) hinweise.push(`Nicht lesbar: Zeile ${vorschau.fehlerhafteZeilen.slice(0, 10).join(', ')}${vorschau.fehlerhafteZeilen.length > 10 ? ' …' : ''}.`)
+  hinweise.push('Bezeichnung antippen, um sie zu ändern – die App merkt sich das für diese Gegenseite und benennt sie beim nächsten Import gleich so.')
   hinweise.push('Kontonummern, IBAN, BIC, Referenzen und Kartendaten werden nicht übernommen. Damit deine Konten beim nächsten Mal wiedererkannt werden, merkt sich die App nur einen verschlüsselten Fingerabdruck der Nummer.')
 
   // Nach Monat gruppiert, neueste zuerst
@@ -287,7 +288,24 @@ export function BankImportAnsicht({ datei, treffer, bestand, jetzt, schliessen, 
                   />
                   <div className="bank-mitte">
                     <div className="bank-oben">
-                      <span className="bank-titel">{b.titel}</span>
+                      {p.status === 'neu' || p.status === 'aehnlich' ? (
+                        <input
+                          key={b.titel}
+                          className="bank-titel bank-titel-feld"
+                          defaultValue={b.titel}
+                          aria-label="Bezeichnung"
+                          title="Antippen zum Umbenennen – wird für diese Gegenseite gemerkt"
+                          enterKeyHint="done"
+                          onBlur={(e) => {
+                            if (e.target.value.trim() === '') e.target.value = b.titel
+                            else if (e.target.value.trim() !== b.titel) setPosten((alt) => titelSetzen(alt, p.nr, e.target.value))
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') e.currentTarget.blur()
+                            if (e.key === 'Escape') { e.currentTarget.value = b.titel; e.currentTarget.blur() }
+                          }}
+                        />
+                      ) : <span className="bank-titel">{b.titel}</span>}
                       <span className={`bank-betrag ${typ === 'Einnahme' ? 'bank-plus' : ''}`}>
                         {typ === 'Einnahme' ? '+' : '−'}{euro(b.betrag)}
                       </span>

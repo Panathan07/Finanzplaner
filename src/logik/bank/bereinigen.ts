@@ -71,7 +71,7 @@ export function persoenlichesEntfernen(text: string): string {
 const MARKEN: [RegExp, string][] = [
   [/\brewe\b/i, 'REWE'], [/\bedeka\b/i, 'EDEKA'], [/\baldi\b/i, 'ALDI'], [/\blidl\b/i, 'Lidl'], [/\bnetto\b/i, 'Netto'],
   [/\bpenny\b/i, 'Penny'], [/\bkaufland\b/i, 'Kaufland'], [/\bdm[ -]?(?:drogerie|fil)|\bdm\b(?=.*drogerie)/i, 'dm'],
-  [/\brossmann\b/i, 'Rossmann'], [/\bmueller\b|\bmüller\b(?=.*(?:drogerie|handels))/i, 'Müller'],
+  [/\brossmann\b/i, 'Rossmann'], [/\bm(?:ue|ü)ller\b(?=.*(?:drogerie|handels|ltd|sagt danke))/i, 'Müller'],
   [/\bikea\b/i, 'IKEA'], [/\bamazon|amzn\b/i, 'Amazon'], [/\bnetflix\b/i, 'Netflix'], [/\bspotify\b/i, 'Spotify'],
   [/\bdisney\s?plus|disney\+/i, 'Disney+'], [/\bapple\.com|itunes\b/i, 'Apple'], [/\bgoogle\b/i, 'Google'],
   [/\bdeutsche bahn|\bdb vertrieb|\bdb fernverkehr\b/i, 'Deutsche Bahn'], [/\bbvg\b/i, 'BVG'], [/\bmvg\b/i, 'MVG'],
@@ -135,20 +135,88 @@ const TEXT_TITEL: [RegExp, string][] = [
   [/rente/i, 'Rente'],
 ]
 
-/** Bezeichnung der Buchung – kurz, ohne persönliche Nummern; Namen von Personen bleiben */
-export function titelFuer(u: Pick<Bankumsatz, 'gegenseite' | 'zweck' | 'buchungstext'> & { betrag?: number }): string {
-  if (u.gegenseite !== '' && DIENSTLEISTER.test(u.gegenseite)) {
-    const h = haendlerAusZweck(u.zweck)
-    if (h) return h
+/**
+ * Kassensysteme, die ihren Namen vor den des Geschäfts setzen: „SumUp .Bella Italia“, „SQ *Café Mohn“, „ZTL*Kiosk“
+ * – der Teil dahinter ist das Geschäft.
+ */
+const KASSE = /^\s*(?:sumup|sq|square|zettle|ztl|izettle|payone|nexi|concardis|worldline|telecash|vr ?payment|ccv)\s*[*._-]+\s*(.+)$/i
+
+/** „Bella Italia Inh. Mario Rossi“ → das Geschäft steht vor dem Inhaber */
+const INHABER = /\s*\b(?:inh(?:\.|aber(?:in)?\b)|inhaber(?:in)?:)/i
+
+/**
+ * Name einer Betreiberfirma, der über das Geschäft nichts verrät („Müller Gastro GmbH“, „ABC Systemgastronomie“)
+ * – dann lieber den Geschäftsnamen aus dem Verwendungszweck nehmen.
+ */
+const BETREIBER = /\b(?:gmbh|mbh|ug|kg|ohg|gbr|e\.?\s?k\.?|gastro\w*|systemgastronomie|betriebs\w*|verwaltungs\w*|beteiligungs\w*|holding|catering|handels\w*|vertriebs\w*|service(?:s|gesellschaft)?)\b/i
+
+/** Kartenzahlung im Geschäft – nur dann steht der Geschäftsname im Verwendungszweck */
+const KARTENZAHLUNG = /karte|girocard|debit|\bpos\b|kontaktlos|apple ?pay|google ?pay/i
+
+/** Stücke des Verwendungszwecks, die kein Geschäftsname sind */
+const KEIN_GESCHAEFT = /^(?:rechnung|beitrag|miete|abo|abonnement|monat|monatsbeitrag|jahresbeitrag|gebühr|gebuehr|zahlung|bestellung|einkauf|lieferung|leistung|januar|februar|märz|maerz|april|mai|juni|juli|august|september|oktober|november|dezember)\b/i
+
+/** Geschäftsname aus dem Verwendungszweck (z. B. bei Kartenzahlungen): das erste brauchbare Stück, das nicht der Firmenname ist */
+function geschaeftImZweck(zweck: string, firma: string): string | null {
+  const sauber = persoenlichesEntfernen(zweck)
+  const m = marke(sauber)
+  if (m) return m
+  for (const stueck of sauber.split(/\/\/|[,;]/)) {
+    const t = stueck.replace(FLOSKELN, ' ').replace(/\s+[A-Z]{2}$/, '').replace(/\s+/g, ' ').trim()
+    if ((t.match(/\p{L}/gu)?.length ?? 0) < 3 || KEIN_GESCHAEFT.test(t)) continue
+    const kandidat = nameBereinigen(t)
+    if (kandidat !== '' && normal(kandidat) !== normal(firma) && !normal(firma).includes(normal(kandidat))) return kuerzen(kandidat, 40)
   }
-  const name = u.gegenseite !== '' ? nameBereinigen(u.gegenseite) : ''
-  if (name !== '') return name
+  return null
+}
+
+export interface Bezeichnung {
+  titel: string
+  /** Name der Gegenseite, wenn die Bezeichnung woanders herkommt (z. B. Betreiberfirma eines Restaurants) – für die Notiz */
+  firma: string | null
+}
+
+/** Bezeichnung der Buchung – kurz, ohne persönliche Nummern; Namen von Personen bleiben */
+export function bezeichnungFuer(u: Pick<Bankumsatz, 'gegenseite' | 'zweck' | 'buchungstext'> & { betrag?: number }): Bezeichnung {
+  const nur = (titel: string): Bezeichnung => ({ titel, firma: null })
+  if (u.gegenseite !== '') {
+    const roh = u.gegenseite.split('//')[0]
+    // Kassensystem vor dem Geschäftsnamen
+    const kasse = KASSE.exec(roh)
+    if (kasse) {
+      const geschaeft = nameBereinigen(kasse[1])
+      if (geschaeft.length >= 2) return nur(geschaeft)
+    }
+    if (DIENSTLEISTER.test(u.gegenseite)) {
+      const h = haendlerAusZweck(u.zweck)
+      if (h) return nur(h)
+    }
+    // „Geschäft Inh. Person“ → Geschäft
+    const inhaber = INHABER.exec(roh)
+    if (inhaber && inhaber.index > 0) {
+      const geschaeft = nameBereinigen(roh.slice(0, inhaber.index))
+      if ((geschaeft.match(/\p{L}/gu)?.length ?? 0) >= 3) return nur(geschaeft)
+    }
+    const name = nameBereinigen(u.gegenseite)
+    if (name !== '') {
+      // Kartenzahlung bei einer Betreiberfirma ohne Aussage → Geschäftsname aus dem Verwendungszweck, die Firma kommt in die Notiz
+      if (KARTENZAHLUNG.test(u.buchungstext) && BETREIBER.test(roh) && !marke(roh)) {
+        const geschaeft = geschaeftImZweck(u.zweck, name)
+        if (geschaeft) return { titel: geschaeft, firma: name }
+      }
+      return nur(name)
+    }
+  }
   // Gutschrift beim Abschluss (z. B. auf dem Tagesgeld) sind Zinsen, keine Kontoführung
-  if ((u.betrag ?? 0) > 0 && /abschluss|zins/i.test(`${u.buchungstext} ${u.zweck}`)) return 'Zinsen'
-  for (const [muster, titel] of TEXT_TITEL) if (muster.test(u.buchungstext) || muster.test(u.zweck)) return titel
+  if ((u.betrag ?? 0) > 0 && /abschluss|zins/i.test(`${u.buchungstext} ${u.zweck}`)) return nur('Zinsen')
+  for (const [muster, titel] of TEXT_TITEL) if (muster.test(u.buchungstext) || muster.test(u.zweck)) return nur(titel)
   const ausZweck = persoenlichesEntfernen(u.zweck).split(/[,;]/)[0].trim()
-  if (ausZweck.length >= 2) return kuerzen(ausZweck, 40)
-  return schoeneSchreibung(u.buchungstext) || 'Bankumsatz'
+  if (ausZweck.length >= 2) return nur(kuerzen(ausZweck, 40))
+  return nur(schoeneSchreibung(u.buchungstext) || 'Bankumsatz')
+}
+
+export function titelFuer(u: Pick<Bankumsatz, 'gegenseite' | 'zweck' | 'buchungstext'> & { betrag?: number }): string {
+  return bezeichnungFuer(u).titel
 }
 
 // MARK: - Notiz (Kerninhalt des Verwendungszwecks)
@@ -171,6 +239,8 @@ function kuerzen(text: string, max: number): string {
  */
 export function notizFuer(zweck: string, titel: string): string {
   let t = persoenlichesEntfernen(zweck)
+  // Ortsanhang der Kartenzahlung („Osteria Nova//Berlin/DE“)
+  t = t.replace(/\/\/[^/,;]*\/[A-Z]{2}\b/g, ' ').replace(/\/\/\S*/g, ' ')
   if (DIENSTLEISTER.test(t)) t = t.replace(DIENSTLEISTER, ' ')
   t = t.replace(FLOSKELN, ' ')
   // Wörter der Bezeichnung nicht wiederholen

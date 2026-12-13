@@ -4,12 +4,13 @@ import { GIROKONTO, type Buchung, type Dauerauftrag, type Konto } from '../../da
 import { neuesKonto } from '../konten'
 import { erkennungMerken, kontenErkennen } from './erkennung'
 import { betraegeInCent, istSparkasseExport, sparkasseLesen } from './sparkasse'
-import { notizFuer, persoenlichesEntfernen, titelFuer } from './bereinigen'
+import { bezeichnungFuer, notizFuer, persoenlichesEntfernen, titelFuer } from './bereinigen'
 import {
   aboMoeglich, auftragZuordnen, bankUebernehmen, bankVorschau, neuenAuftragSetzen, passendeAuftraege, rhythmusSchaetzen,
-  auszuege, startWahl, umbuchungSetzen, umbuchungsZiele, type KontoKontext,
+  auszuege, namenGelernt, startWahl, titelSetzen, umbuchungSetzen, umbuchungsZiele, type KontoKontext,
 } from './zuordnen'
 import { faelligeBuchungen } from '../planer'
+import { normalisiert } from '../vorschlag'
 
 // Erfundene Daten im Format „CSV-CAMT V2“ (alle IBANs/Namen ausgedacht)
 const KOPF = '"Auftragskonto";"Buchungstag";"Valutadatum";"Buchungstext";"Verwendungszweck";"Glaeubiger ID";"Mandatsreferenz";"Kundenreferenz (End-to-End)";"Sammlerreferenz";"Lastschrift Ursprungsbetrag";"Auslagenersatz Ruecklastschrift";"Beguenstigter/Zahlungspflichtiger";"Kontonummer/IBAN";"BIC (SWIFT-Code)";"Betrag";"Waehrung";"Info"'
@@ -120,7 +121,7 @@ describe('Vorschau und Übernehmen', () => {
   it('speichert keine persönlichen Daten', () => {
     const v = bankVorschau(sparkasseLesen(CSV, jetzt), { buchungen: [], auftraege: [], kategorien }, jetzt)
     for (const p of v.posten) {
-      const alles = `${p.buchung.titel} ${p.buchung.notiz}`
+      const alles = `${p.buchung.titel} ${p.buchung.notiz} ${p.buchung.bankName}`
       for (const muster of PERSOENLICH) expect(alles, alles).not.toMatch(muster)
     }
   })
@@ -393,5 +394,85 @@ describe('Konten der Datei', () => {
     expect([...startWahl(liste, [giro])]).toEqual([['A', null], ['B', null], ['C', 'TG']])
     // ohne Nummern in der Datei: alles Girokonto
     expect([...startWahl(auszuege(datei(['', '']), new Map()), [giro])]).toEqual([['', GIROKONTO]])
+  })
+})
+
+describe('Bezeichnung: Geschäft statt Betreiberfirma', () => {
+  const karte = (gegenseite: string, zweck: string) => bezeichnungFuer({ gegenseite, zweck, buchungstext: 'KARTENZAHLUNG' })
+
+  it('nimmt den Geschäftsnamen hinter dem Kassensystem', () => {
+    expect(karte('SumUp .Bella Italia//Berlin/DE', '').titel).toBe('Bella Italia')
+    expect(karte('SQ *CAFE MOHN', '').titel).toBe('Cafe Mohn')
+    expect(karte('ZTL*Kiosk am Park', '').titel).toBe('Kiosk am Park')
+  })
+
+  it('nimmt das Geschäft vor dem Inhaber', () => {
+    expect(karte('Trattoria Roma Inh. Mario Beispiel', '').titel).toBe('Trattoria Roma')
+    expect(karte('Café Sonne Inhaberin Erika Muster//Potsdam/DE', '').titel).toBe('Café Sonne')
+  })
+
+  it('holt bei Kartenzahlung an eine Betreiberfirma den Namen aus dem Verwendungszweck', () => {
+    expect(karte('Mueller Gastro GmbH//Berlin/DE', '2026-11-03T19:22 Karte1 2028-12 Osteria Nova//Berlin/DE'))
+      .toEqual({ titel: 'Osteria Nova', firma: 'Mueller Gastro' })
+    // nichts Brauchbares im Zweck → Firma bleibt
+    expect(karte('Mueller Gastro GmbH', '2026-11-03T19:22 Karte1 2028-12 Folgenr. 004')).toEqual({ titel: 'Mueller Gastro', firma: null })
+    // Marken bleiben Marken
+    expect(karte('REWE Markt GmbH//Berlin/DE', 'Osteria Nova').titel).toBe('REWE')
+  })
+
+  it('lässt Lastschriften und Personen wie bisher', () => {
+    const last = bezeichnungFuer({ gegenseite: 'Stadtwerke Musterstadt GmbH', zweck: 'Abschlag Strom Dezember', buchungstext: 'LASTSCHRIFT' })
+    expect(last).toEqual({ titel: 'Stadtwerke Musterstadt', firma: null })
+    expect(karte('Anna Beispiel', 'Pizza').titel).toBe('Anna Beispiel')
+    // Personen namens Müller sind nicht die Drogerie
+    expect(bezeichnungFuer({ gegenseite: 'Hans Mueller', zweck: 'Miete', buchungstext: 'GUTSCHRIFT' }).titel).toBe('Hans Mueller')
+    expect(titelFuer({ gegenseite: 'Mueller Ltd. & Co. KG', zweck: '', buchungstext: 'KARTENZAHLUNG' })).toBe('Müller')
+  })
+
+  it('schreibt die Firma in die Notiz', () => {
+    const csv = [KOPF, zeile('03.11.26', 'KARTENZAHLUNG', '2026-11-03T19:22 Karte1 2028-12 Osteria Nova//Berlin/DE', 'Mueller Gastro GmbH//Berlin/DE', '-32,50')].join('\n')
+    const v = bankVorschau(sparkasseLesen(csv, jetzt), { buchungen: [], auftraege: [], kategorien: standardKategorien() }, jetzt)
+    expect(v.posten[0].buchung).toMatchObject({ titel: 'Osteria Nova', notiz: 'Mueller Gastro', bankName: 'Osteria Nova' })
+  })
+})
+
+describe('Umbenennen lernen', () => {
+  const kategorien = standardKategorien()
+  const csv = (...zeilen: string[]) => [KOPF, ...zeilen].join('\n')
+  const essen = (t: string, betrag: string) => zeile(t, 'KARTENZAHLUNG', '', 'Mueller Gastro GmbH', betrag)
+
+  it('benennt alle derselben Gegenseite um und merkt es sich für den nächsten Import', () => {
+    const erst = bankVorschau(sparkasseLesen(csv(essen('03.11.26', '-32,50'), essen('10.11.26', '-18,00'),
+      zeile('11.11.26', 'KARTENZAHLUNG', '', 'REWE Markt GmbH', '-5,00')), jetzt), { buchungen: [], auftraege: [], kategorien }, jetzt)
+    const nr = erst.posten.find((p) => p.buchung.titel === 'Mueller Gastro')!.nr
+    const umbenannt = titelSetzen(erst.posten, nr, '  Osteria   Nova ')
+    expect(umbenannt.map((p) => p.buchung.titel)).toEqual(['Osteria Nova', 'Osteria Nova', 'REWE'])
+    expect(titelSetzen(erst.posten, nr, '   ').map((p) => p.buchung.titel)).toEqual(['Mueller Gastro', 'Mueller Gastro', 'REWE'])
+
+    const nach = bankUebernehmen({ buchungen: [], auftraege: [], kategorien }, erst, umbenannt)
+    expect(nach.buchungen.filter((b) => b.bankName === 'Mueller Gastro')).toHaveLength(2)
+    expect([...namenGelernt(nach.buchungen).values()]).toEqual(['Osteria Nova'])
+
+    // Nächster Auszug: neue Zahlung heißt gleich richtig, die alten sind „schon vorhanden“
+    const bestand = { buchungen: nach.buchungen, auftraege: nach.auftraege, kategorien: nach.kategorien }
+    const zweit = bankVorschau(sparkasseLesen(csv(essen('03.11.26', '-32,50'), essen('01.12.26', '-21,00')), jetzt), bestand, jetzt)
+    expect(zweit.posten.map((p) => [p.buchung.titel, p.status])).toEqual([['Osteria Nova', 'doppelt'], ['Osteria Nova', 'neu']])
+  })
+
+  it('lernt auch aus späterem Umbenennen, die jüngste Buchung zählt', () => {
+    const b = (kennung: string, titel: string, datum: number): Buchung => ({
+      kennung, titel, betrag: 100, datum, typ: 'Ausgabe', kategorie: 'Restaurant', notiz: '', wiederkehrend: false, dauerauftragID: null, bankName: 'Mueller Gastro',
+    })
+    expect(namenGelernt([b('2', 'Osteria Nova', tag(5, 11)), b('1', 'Pizzeria', tag(1, 11))]).get(normalisiert('Mueller Gastro'))).toBe('Osteria Nova')
+    // zurückbenannt → nichts mehr gelernt
+    expect(namenGelernt([b('1', 'Osteria Nova', tag(1, 11)), b('2', 'Mueller Gastro', tag(5, 11))]).size).toBe(0)
+  })
+})
+
+describe('Kategorie für Gastronomie', () => {
+  it('erkennt Gastro-Betreiber als Restaurant', () => {
+    const csv = [KOPF, zeile('03.11.26', 'KARTENZAHLUNG', '', 'Beispiel Gastro GmbH', '-32,50'), zeile('04.11.26', 'KARTENZAHLUNG', '', 'Gasthaus Zur Linde', '-41,00')].join('\n')
+    const v = bankVorschau(sparkasseLesen(csv, jetzt), { buchungen: [], auftraege: [], kategorien: standardKategorien() }, jetzt)
+    expect(v.posten.map((p) => p.buchung.kategorie)).toEqual(['Restaurant', 'Restaurant'])
   })
 })
