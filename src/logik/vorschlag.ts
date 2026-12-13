@@ -261,7 +261,7 @@ friseur,frisör,haarschnitt,barber,barbier,kosmetikstudio,nagelstudio,waxing,tam
     `kino,cinemaxx,cineplex,uci,konzert,konzertkarte,theater,theaterkarte,oper,musical,comedy,kabarett,museum,
 ausstellung,zoo,tierpark,aquarium,schwimmbad,freibad,hallenbad,therme,sauna,bowling,minigolf,kartbahn,gokart,
 lasertag,escape room,trampolinpark,kletterpark,freizeitpark,europapark,phantasialand,festival,ausflug,eintritt,
-eventim,ticketmaster,zirkus,kirmes,jahrmarkt,volksfest,oktoberfest,weihnachtsmarkt,steam,playstation,xbox,
+eventim,ticketmaster,zirkus,kirmes,jahrmarkt,volksfest,oktoberfest,weihnachtsmarkt,steam,playstation,xbox,gamestop,
 nintendo,switch,videospiel,spiel,brettspiel,lego,puzzle,basteln,malen,fotografie,gitarre,musikinstrument,
 thomann,club,party,disco,bar,kneipe,cocktail,bier,shisha,shishabar
 `),  // SF: gamecontroller

@@ -476,3 +476,30 @@ describe('Kategorie für Gastronomie', () => {
     expect(v.posten.map((p) => p.buchung.kategorie)).toEqual(['Restaurant', 'Restaurant'])
   })
 })
+
+describe('Funde aus dem 3-Monats-Testauszug', () => {
+  const kategorien = standardKategorien()
+  const vorschau = (...zeilen: string[]) => bankVorschau(sparkasseLesen([KOPF, ...zeilen].join('\n'), jetzt), { buchungen: [], auftraege: [], kategorien }, jetzt)
+
+  it('erkennt Marken und räumt Namen auf', () => {
+    expect(titelFuer({ gegenseite: 'Nintendo of Europe SE', zweck: '', buchungstext: 'KARTENZAHLUNG' })).toBe('Nintendo')
+    expect(titelFuer({ gegenseite: 'RUNDFUNK ARD, ZDF, DRADIO', zweck: '', buchungstext: 'FOLGELASTSCHRIFT' })).toBe('Rundfunkbeitrag')
+    expect(titelFuer({ gegenseite: 'HUK-COBURG', zweck: '', buchungstext: 'FOLGELASTSCHRIFT' })).toBe('HUK-COBURG')
+    expect(titelFuer({ gegenseite: 'Beispiel Werke of', zweck: '', buchungstext: '' })).toBe('Beispiel Werke')
+  })
+
+  it('wiederholt den PayPal-Händler nicht in der Notiz und entfernt Personal-/Mitgliedsnummern', () => {
+    expect(notizFuer('1041234567890 PP.1234.PP . Lieferando.de, Ihr Einkauf bei Lieferando.de', 'Lieferando')).toBe('')
+    expect(notizFuer('Lohn/Gehalt 09/2026 Personalnr. 004711', 'Beispiel Software')).toBe('Lohn/Gehalt')
+    expect(notizFuer('Mitgliedsbeitrag 09.2026 Mitgl.Nr. 0012345', 'FitX')).toBe('Mitgliedsbeitrag')
+  })
+
+  it('ordnet Fitness und Spiele der Freizeit zu', () => {
+    const v = vorschau(
+      zeile('05.11.26', 'FOLGELASTSCHRIFT', 'Mitgliedsbeitrag', 'FitX Deutschland GmbH', '-24,90'),
+      zeile('06.11.26', 'KARTENZAHLUNG', '', 'GameStop Deutschland GmbH//Berlin/DE', '-69,99'),
+      zeile('07.11.26', 'FOLGELASTSCHRIFT', '1041234567890 PP.1234.PP . Sony Interactive Entertainment Network Europe Limited, Ihr Einkauf bei Sony Interactive Entertainment Network Europe Limited', 'PayPal Europe S.a.r.l. et Cie S.C.A', '-79,99'),
+    )
+    expect(v.posten.map((p) => [p.buchung.titel, p.buchung.kategorie])).toEqual([['FitX', 'Freizeit'], ['GameStop', 'Freizeit'], ['PlayStation', 'Freizeit']])
+  })
+})

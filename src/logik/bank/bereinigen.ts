@@ -18,7 +18,7 @@ const NUMMER_WOERTER = [
   'vers\\.?-?nr\\.?', 'policen?-?nr\\.?', 'zahlungsreferenz', 'referenz', 'ref\\.?', 'tan', 'terminal', 'trx',
   'transaktion', 'folgenr\\.?', 'folge-?nr\\.?', 'verfalld\\.?', 'karte\\s*\\d?', 'debitk\\.?\\s*\\d?', 'kartennr\\.?',
   'iban:?', 'bic:?', 'blz:?', 'konto:?', 'kto\\.?:?', 'gläubiger-?id:?', 'glaeubiger-?id:?', 'mandat:?', 'mandatsref\\.?:?',
-  'end-to-end-ref\\.?:?', 'e2e:?', 'id:?',
+  'end-to-end-ref\\.?:?', 'e2e:?', 'id:?', 'personal-?nr\\.?', 'mitgl(?:ieds)?\\.?-?nr\\.?',
 ]
 
 /**
@@ -79,19 +79,20 @@ const MARKEN: [RegExp, string][] = [
   [/\bzalando\b/i, 'Zalando'], [/\bh ?& ?m\b|hennes/i, 'H&M'], [/\bmediamarkt|media markt\b/i, 'MediaMarkt'],
   [/\bsaturn\b/i, 'Saturn'], [/\blieferando\b/i, 'Lieferando'], [/\bwolt\b/i, 'Wolt'], [/\buber\b/i, 'Uber'],
   [/\bvodafone\b/i, 'Vodafone'], [/\btelekom\b/i, 'Telekom'], [/\bo2\b|telefonica/i, 'O2'], [/\b1&1\b/i, '1&1'],
-  [/\bard zdf|rundfunk ?beitrag|beitragsservice\b/i, 'Rundfunkbeitrag'], [/\bmcdonald/i, "McDonald's"],
+  [/\bard\W+zdf|\brundfunk\b|rundfunk ?beitrag|beitragsservice\b/i, 'Rundfunkbeitrag'], [/\bmcdonald/i, "McDonald's"],
   [/\bburger king\b/i, 'Burger King'], [/\bstarbucks\b/i, 'Starbucks'], [/\bdecathlon\b/i, 'Decathlon'],
   [/\bobi\b/i, 'OBI'], [/\bhornbach\b/i, 'Hornbach'], [/\btoom\b/i, 'toom'], [/\bbauhaus\b/i, 'Bauhaus'],
   [/\bfressnapf\b/i, 'Fressnapf'], [/\bthalia\b/i, 'Thalia'], [/\btk maxx\b/i, 'TK Maxx'], [/\bprimark\b/i, 'Primark'],
   [/\bflixbus|flix ?train\b/i, 'Flix'], [/\blufthansa\b/i, 'Lufthansa'], [/\bryanair\b/i, 'Ryanair'],
-  [/\bairbnb\b/i, 'Airbnb'], [/\bbooking\.com\b/i, 'Booking.com'], [/\bsteam\b|valve/i, 'Steam'],
+  [/\bairbnb\b/i, 'Airbnb'], [/\bnintendo\b/i, 'Nintendo'], [/\bsony interactive|playstation\b/i, 'PlayStation'],
+  [/\bhuk[- ]?coburg\b/i, 'HUK-COBURG'], [/\bgamestop\b/i, 'GameStop'], [/\bbooking\.com\b/i, 'Booking.com'], [/\bsteam\b|valve/i, 'Steam'],
 ]
 
 /** Zahlungsdienstleister – der eigentliche Händler steht dann im Verwendungszweck */
 const DIENSTLEISTER = /\b(?:paypal|klarna|sofort ?gmbh|amazon payments|sumup|adyen|stripe|mollie|unzer|computop|payone|wirecard|ratepay|afterpay|riverty|google payment|apple distribution)\b/i
 
 /** Rechtsformen und Zusätze, die im Namen nichts verraten */
-const ZUSAETZE = /\b(?:gmbh|mbh|ag|se|kg|ohg|gbr|ug|e\.?\s?k\.?|e\.?\s?v\.?|co\.?|& co\.?|ltd\.?|limited|inc\.?|llc|b\.?v\.?|n\.?v\.?|s\.?a\.?r\.?l\.?|s\.?c\.?a\.?|s\.?a\.?|et cie|ab|as|aps|oy|plc|holding|europe|deutschland|germany|filiale|fil\.?|niederlassung|sagt danke)\b\.?/gi
+const ZUSAETZE = /\b(?:gmbh|mbh|ag|se|kg|ohg|gbr|ug|corporation|corp\.?|ireland|operations|e\.?\s?k\.?|e\.?\s?v\.?|co\.?|& co\.?|ltd\.?|limited|inc\.?|llc|b\.?v\.?|n\.?v\.?|s\.?a\.?r\.?l\.?|s\.?c\.?a\.?|s\.?a\.?|et cie|ab|as|aps|oy|plc|holding|europe|deutschland|germany|filiale|fil\.?|niederlassung|sagt danke)\b\.?/gi
 
 /** „STADTWERKE MUSTERSTADT“ → „Stadtwerke Musterstadt“ (nur bei durchgehender Großschreibung) */
 function schoeneSchreibung(text: string): string {
@@ -111,6 +112,8 @@ export function nameBereinigen(roh: string): string {
   const m = marke(t)
   if (m) return m
   t = t.replace(ZUSAETZE, ' ').replace(/\s+/g, ' ').replace(/^[\s,.;:/&+-]+|[\s,.;:/&+-]+$/g, '').trim()
+  // „Nintendo of (Europe SE)“ → kein hängendes „of“/„und“ am Ende
+  t = t.replace(/(?:\s+(?:of|the|de|du|la|und|and|u\.?))+$/i, '').trim()
   return schoeneSchreibung(t)
 }
 
@@ -250,6 +253,15 @@ export function notizFuer(zweck: string, titel: string): string {
   t = t.replace(ZUSAETZE, ' ')
   t = t.replace(/(?:\s*[,.;:/+!?-]\s*){2,}/g, ', ').replace(/\s+([,.;:!?])/g, '$1').replace(/\s+/g, ' ')
   t = t.replace(/^[\s,.;:/+!?-]+|[\s,.;:/+!?-]+$/g, '').trim()
+  // Doppelte Stücke („Lieferando.de, Lieferando.de“) und solche, die nur die Bezeichnung wiederholen
+  const titelKern = normal(titel).replace(/[^\p{L}\p{N}]/gu, '')
+  const gesehen = new Set<string>()
+  t = t.split(/\s*,\s*/).filter((stueck) => {
+    const kern = normal(stueck).replace(/[^\p{L}\p{N}]/gu, '')
+    if (kern === '' || gesehen.has(kern) || (titelKern.length >= 3 && kern.startsWith(titelKern))) return false
+    gesehen.add(kern)
+    return true
+  }).join(', ')
   // Nur Zahlen/Kürzel oder zu kurz → nichts
   if ((t.match(/\p{L}/gu)?.length ?? 0) < 3) return ''
   return kuerzen(t, 80)

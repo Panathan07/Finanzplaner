@@ -87,7 +87,7 @@ describe('Themen-Liste (vollständig aus Swift)', () => {
       'miete', 'mieteinnahme', 'mieteinnahmen', 'untervermietung', 'untermieter', 'vermietung', 'airbnb einnahme',
     ])
     const gesamt = THEMEN.reduce((s, t) => s + t.stichwoerter.length, 0)
-    expect(gesamt).toBe(1238) // 1228 aus der Swift-App + 10 Gastronomie-Wörter für den Bank-Import
+    expect(gesamt).toBe(1239) // 1228 aus der Swift-App + 10 Gastronomie-Wörter + „gamestop“ für den Bank-Import
     // keine leeren oder ungetrimmten Stichwörter
     for (const t of THEMEN) for (const s of t.stichwoerter) expect(s).toBe(s.trim())
   })

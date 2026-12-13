@@ -164,6 +164,14 @@ function vorhandeneZuThema(kategorien: readonly Kategorie[], name: string, typ: 
   return kategorien.find((k) => k.typ === typ && k.name !== FALLBACK && themaPasstZu(th, normalisiert(k.name)))?.name ?? null
 }
 
+/** Thema ohne eigene Kategorie → verwandte vorhandene (z. B. Fitnessstudio → Freizeit, solange es keine Kategorie „Sport“ gibt) */
+const VERWANDT: Record<string, string> = { Sport: 'Freizeit', Reisen: 'Freizeit' }
+
+function verwandteKategorie(v: ReturnType<typeof vorschlagen>, typ: BuchungsTyp, kategorien: readonly Kategorie[]): string | null {
+  if (v?.art !== 'neu' || !(v.name in VERWANDT)) return null
+  return vorhandeneZuThema(kategorien, VERWANDT[v.name], typ)
+}
+
 export function kategorieFuer(
   titel: string,
   notiz: string,
@@ -175,6 +183,8 @@ export function kategorieFuer(
   // 1. Bezeichnung (früheres Verhalten, Kategoriename, Händler-Stichwörter)
   const a = vorschlagen(titel, typ, verlauf, kategorien)
   if (a?.art === 'vorhanden') return { kategorie: a.name, sicherheit: a.grund === 'verlauf' ? 'sicher' : 'wahrscheinlich' }
+  const nah = verwandteKategorie(a, typ, kategorien)
+  if (nah) return { kategorie: nah, sicherheit: 'wahrscheinlich' }
   // 2. Buchungstext der Bank (Gehalt, Abschluss, Geldautomat …)
   for (const [muster, thema] of BUCHUNGSTEXT) {
     if (!muster.test(buchungstext)) continue
@@ -185,6 +195,8 @@ export function kategorieFuer(
   if (notiz !== '') {
     const b = vorschlagen(notiz, typ, verlauf, kategorien)
     if (b?.art === 'vorhanden') return { kategorie: b.name, sicherheit: 'wahrscheinlich' }
+    const nahB = verwandteKategorie(b, typ, kategorien)
+    if (nahB) return { kategorie: nahB, sicherheit: 'wahrscheinlich' }
   }
   return { kategorie: FALLBACK, sicherheit: 'pruefen' }
 }
