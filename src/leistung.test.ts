@@ -1,0 +1,79 @@
+/**
+ * Messung (kein normaler Test): wie lange brauchen die teuren Auswertungen bei viel Daten?
+ * Erfundene 10 Jahre: ~15.000 Buchungen, Girokonto, Tagesgeld, Bargeld, ein Depot mit 5 Wertpapieren.
+ * Läuft nur mit `npm run messen` (MESSEN=1).
+ */
+import { describe, expect, it } from 'vitest'
+import type { Bewertung, Buchung, Konto, Wertpapier } from './daten/modelle'
+import { monatsWerte } from './ansichten/jahr/jahresWerte'
+import { depotStand, gespartNachZiel, kontowert, wertFunktion, zurueckJeJahr } from './logik/depot'
+import { gesamtVerlauf, mitStand, neuesKonto, standVerlauf } from './logik/konten'
+
+const JAHRE = 10
+const JETZT = new Date(2026, 11, 13).getTime()
+
+function daten() {
+  let n = 0
+  const id = () => `B${n++}`
+  const giro: Konto = mitStand({ ...neuesKonto('giro', 'Girokonto', 0), kennung: 'GIROKONTO' }, 500000, new Date(2026 - JAHRE, 0, 1).getTime(), [])
+  const tg: Konto = mitStand({ ...neuesKonto('tagesgeld', 'Tagesgeld', 0), kennung: 'TG' }, 0, new Date(2026 - JAHRE, 0, 1).getTime(), [])
+  const bar: Konto = mitStand({ ...neuesKonto('bar', 'Bargeld', 0), kennung: 'BAR' }, 0, new Date(2026 - JAHRE, 0, 1).getTime(), [])
+  const depot: Konto = { ...neuesKonto('depot', 'S Broker', 0), kennung: 'D' }
+  const wertpapiere: Wertpapier[] = [0, 1, 2, 3, 4].map((i) => ({
+    kennung: `W${i}`, depot: 'D', name: `Papier ${i}`, isin: null, wkn: null, art: 'etf', waehrung: 'EUR', farbe: '#000', archiviert: false, erstelltAm: 0,
+  }))
+  const buchungen: Buchung[] = []
+  const bewertungen: Bewertung[] = []
+  const b = (datum: number, betrag: number, typ: Buchung['typ'], kategorie: string, extra: Partial<Buchung> = {}): Buchung =>
+    ({ kennung: id(), titel: kategorie, betrag, datum, typ, kategorie, notiz: '', wiederkehrend: false, dauerauftragID: null, ...extra })
+  for (let j = 2026 - JAHRE; j <= 2026; j++) {
+    for (let m = 0; m < 12; m++) {
+      if (new Date(j, m, 1).getTime() > JETZT) break
+      buchungen.push(b(new Date(j, m, 1).getTime(), 300000, 'Einnahme', 'Gehalt'))
+      buchungen.push(b(new Date(j, m, 2).getTime(), 90000, 'Ausgabe', 'Miete'))
+      buchungen.push(b(new Date(j, m, 3).getTime(), 20000, 'Ausgabe', 'Umbuchung', { gegenkonto: 'TG' }))
+      buchungen.push(b(new Date(j, m, 4).getTime(), 10000, 'Ausgabe', 'Umbuchung', { gegenkonto: 'BAR' }))
+      for (let w = 0; w < 5; w++) buchungen.push(b(new Date(j, m, 5).getTime(), 5000, 'Ausgabe', 'Umbuchung', { gegenkonto: 'D', wertpapier: `W${w}`, stueck: 50_000_000 }))
+      for (let t = 1; t <= 28; t++) {
+        // ~100 Alltagsbuchungen im Monat
+        for (let k = 0; k < 3; k++) buchungen.push(b(new Date(j, m, t, 12).getTime(), 500 + ((t * 7 + k * 13) % 4000), 'Ausgabe', 'Lebensmittel', k === 2 ? { konto: 'BAR' } : {}))
+      }
+      if (m % 3 === 0) for (let w = 0; w < 5; w++) {
+        bewertungen.push({ kennung: `W${w}|${j}-${m}`, wertpapier: `W${w}`, datum: new Date(j, m, 28).getTime(), wert: 5000 * 12 * (j - 2015) + m * 5000, stueck: null, kurs: null, quelle: 'hand' })
+      }
+    }
+  }
+  return { konten: [giro, tg, bar, depot], buchungen, wertpapiere, bewertungen }
+}
+
+function messen(name: string, f: () => unknown, laeufe = 5): number {
+  f() // aufwärmen
+  const start = performance.now()
+  for (let i = 0; i < laeufe; i++) f()
+  const ms = (performance.now() - start) / laeufe
+  console.log(`${name.padEnd(44)} ${ms.toFixed(1).padStart(8)} ms`)
+  return ms
+}
+
+describe.skipIf(!process.env.MESSEN)('Leistung mit 10 Jahren Daten', () => {
+  it('misst die teuren Auswertungen', () => {
+    const d = daten()
+    const dd = { wertpapiere: d.wertpapiere, bewertungen: d.bewertungen }
+    console.log(`\n${d.buchungen.length} Buchungen, ${d.bewertungen.length} Bewertungen\n`)
+    const depot = d.konten[3]
+    const wert = wertFunktion(d.buchungen, dd)
+    const ergebnisse = {
+      'Vermögen: Gesamt + Vormonat': messen('Vermögen: Gesamt + Vormonat', () => d.konten.map((k) => [wert(k, JETZT), wert(k, JETZT - 30 * 86_400_000)])),
+      'Vermögen: Verlauf 12 Monate': messen('Vermögen: Verlauf 12 Monate (alle Konten)', () => gesamtVerlauf(d.konten, d.buchungen, 12, JETZT, wert)),
+      'Depot: Stand': messen('Depot: Stand', () => depotStand(depot, d.buchungen, dd, JETZT)),
+      'Depot: Verlauf': messen('Depot: Verlauf 12 Monate', () => standVerlauf(depot, d.buchungen, 12, JETZT, wert)),
+      'Depot: Zurück je Jahr': messen('Depot: Zurück je Jahr', () => zurueckJeJahr('D', d.buchungen, dd)),
+      'Giro: kontowert': messen('Girokonto: kontowert', () => kontowert(d.konten[0], d.buchungen, dd, JETZT)),
+      'Gespart nach Ziel (alles)': messen('Gespart nach Ziel (alle Buchungen)', () => gespartNachZiel(d.buchungen, d.konten, dd)),
+      'Jahr: Monatswerte': messen('Jahr: Monatswerte', () => monatsWerte(d.buchungen, 2026, d.konten)),
+    }
+    const summe = Object.values(ergebnisse).reduce((s, x) => s + x, 0)
+    console.log(`${'Summe (≈ ein Neuzeichnen von Vermögen + Depot + Jahr)'.padEnd(44)} ${summe.toFixed(1).padStart(8)} ms\n`)
+    expect(summe).toBeGreaterThan(0)
+  })
+})
