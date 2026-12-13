@@ -179,9 +179,33 @@ export interface Bezeichnung {
   firma: string | null
 }
 
+/** Wertpapier-Erträge im Verwendungszweck: Stichwort und danach der Name des Wertpapiers */
+const ERTRAG = /\b(dividendengutschrift|dividende|ertragsgutschrift|ertragsaussch(?:ü|ue)ttung|aussch(?:ü|ue)ttung|ertr(?:ä|ae)gnisgutschrift)\b[\s:./-]*(.*)/i
+/** Hier endet der Name des Wertpapiers („SAP SE 10 Stk“, „Apple Inc per 15.11.“) */
+const ERTRAG_ENDE = /\s(?:\d|stk\b|st(?:ü|ue)ck\b|per\b|ex-?tag\b|zahltag\b|valuta\b|abrechnung\b|depot\b|nominal\b)|[,;]|\/\//i
+
+/** „Dividende SAP SE ISIN DE0007164600 10 Stk“ → „Dividende SAP“, „Ertragsgutschrift iShares Core MSCI World …“ → „Ausschüttung iShares Core MSCI World“ */
+export function ertragTitel(zweck: string): string | null {
+  const m = ERTRAG.exec(persoenlichesEntfernen(zweck))
+  if (!m) return null
+  const art = /^dividende/i.test(m[1]) ? 'Dividende' : 'Ausschüttung'
+  const rest = m[2]
+  const ende = rest.search(ERTRAG_ENDE)
+  const papier = nameBereinigen(ende < 0 ? rest : rest.slice(0, ende))
+  return (papier.match(/\p{L}/gu)?.length ?? 0) >= 2 ? `${art} ${kuerzen(papier, 40)}` : art
+}
+
 /** Bezeichnung der Buchung – kurz, ohne persönliche Nummern; Namen von Personen bleiben */
 export function bezeichnungFuer(u: Pick<Bankumsatz, 'gegenseite' | 'zweck' | 'buchungstext'> & { betrag?: number }): Bezeichnung {
   const nur = (titel: string): Bezeichnung => ({ titel, firma: null })
+  // Dividende/Ausschüttung: das Wertpapier ist die Bezeichnung, die auszahlende Bank kommt in die Notiz
+  if ((u.betrag ?? 1) > 0) {
+    const ertrag = ertragTitel(u.zweck)
+    if (ertrag) {
+      const bank = u.gegenseite !== '' ? nameBereinigen(u.gegenseite) : ''
+      return { titel: ertrag, firma: bank !== '' ? bank : null }
+    }
+  }
   if (u.gegenseite !== '') {
     const roh = u.gegenseite.split('//')[0]
     // Kassensystem vor dem Geschäftsnamen

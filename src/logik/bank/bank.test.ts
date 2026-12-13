@@ -519,18 +519,22 @@ describe('Name der Gegenseite geht vor Verwendungszweck', () => {
       .toEqual({ titel: 'Stadtwerke Beispielstadt', notiz: 'Abschlag Strom', kategorie: 'Nebenkosten' })
   })
 
-  it('auch bei Dividenden: Name als Bezeichnung, Wertpapier in der Notiz (ohne ISIN), Kategorie Zinsen & Dividenden', () => {
+  it('Dividenden heißen nach dem Wertpapier, die Bank steht in der Notiz', () => {
     expect(pruefen('S Broker AG & Co. KG', 'Dividende SAP SE ISIN DE0007164600 10 Stk', 'GUTSCHRIFT', 1870))
-      .toEqual({ titel: 'S Broker', notiz: 'Dividende SAP 10 Stk', kategorie: 'Zinsen & Dividenden' })
+      .toEqual({ titel: 'Dividende SAP', notiz: '10 Stk', kategorie: 'Zinsen & Dividenden' })
+    expect(bezeichnungFuer({ gegenseite: 'S Broker AG & Co. KG', zweck: 'Dividende SAP SE ISIN DE0007164600 10 Stk', buchungstext: 'GUTSCHRIFT', betrag: 1870 }))
+      .toEqual({ titel: 'Dividende SAP', firma: 'S Broker' })
     expect(pruefen('Deutsche WertpapierService Bank AG', 'Ertragsgutschrift iShares Core MSCI World ISIN IE00B4L5Y983', 'WERTPAPIERE', 1234))
-      .toEqual({ titel: 'Deutsche WertpapierService Bank', notiz: 'Ertragsgutschrift iShares Core MSCI World', kategorie: 'Zinsen & Dividenden' })
-    expect(pruefen('Max Beispiel', 'Dividende Apple Inc WKN 865985', 'GUTSCHRIFT', 312))
-      .toMatchObject({ titel: 'Max Beispiel', kategorie: 'Zinsen & Dividenden' })
-  })
-
-  it('ohne Namen kommt die Bezeichnung aus dem Verwendungszweck', () => {
+      .toMatchObject({ titel: 'Ausschüttung iShares Core MSCI World', kategorie: 'Zinsen & Dividenden' })
+    expect(pruefen('Max Beispiel', 'Dividende Apple Inc WKN 865985 per 15.11.2026', 'GUTSCHRIFT', 312))
+      .toMatchObject({ titel: 'Dividende Apple', kategorie: 'Zinsen & Dividenden' })
     expect(pruefen('', 'Dividende Allianz SE ISIN DE0008404005', 'WERTPAPIERE', 2210))
-      .toMatchObject({ titel: 'Dividende Allianz SE', kategorie: 'Zinsen & Dividenden' })
+      .toMatchObject({ titel: 'Dividende Allianz', kategorie: 'Zinsen & Dividenden' })
+    expect(pruefen('S Broker AG & Co. KG', 'AUSSCHUETTUNG VANGUARD FTSE ALL-WORLD, 25,123 Stk', 'GUTSCHRIFT', 845).titel).toBe('Ausschüttung Vanguard Ftse All-World')
+    // ohne erkennbares Wertpapier nur die Art
+    expect(bezeichnungFuer({ gegenseite: 'S Broker AG & Co. KG', zweck: 'Dividende ISIN DE0007164600', buchungstext: '', betrag: 500 }).titel).toBe('Dividende')
+    // Abbuchungen sind keine Dividende
+    expect(bezeichnungFuer({ gegenseite: 'S Broker AG & Co. KG', zweck: 'Dividende SAP Storno', buchungstext: '', betrag: -500 }).titel).toBe('S Broker')
   })
 
   it('eine Gutschrift ist weiter eine Erstattung', () => {
