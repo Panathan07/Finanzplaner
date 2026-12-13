@@ -9,25 +9,56 @@
  * - `gebuchtBis` von Daueraufträgen wird nie zurückgedreht.
  * - Gleichnamige Kategorien werden zusammengefasst; die kleinere Kennung gewinnt auf allen Geräten.
  */
-import type { Bewertung, Buchung, Dauerauftrag, Kategorie, Konto, Vorlage, Wertpapier, Zeitpunkt } from '../daten/modelle'
+import { EINTRAG_ARTEN, type Eintrag, type EintragArt } from '../daten/arten'
+import type { Buchung, Dauerauftrag, Kategorie, Zeitpunkt } from '../daten/modelle'
 import { tagesAnfang } from '../logik/datum'
 
-export interface SyncDaten {
-  buchungen: Record<string, Buchung>
-  auftraege: Record<string, Dauerauftrag>
-  vorlagen: Record<string, Vorlage>
+/** Datenstand des Abgleichs: Einträge je Art als Wörterbuch (Kennung → Eintrag), Kategorien als Liste */
+export type SyncDaten = { [A in EintragArt]: Record<string, Eintrag<A>> } & {
   kategorien: Kategorie[]
-  /** Konten (fehlt in Dateien älterer App-Versionen) */
-  konten?: Record<string, Konto>
-  /** Depot (fehlt in Dateien älterer App-Versionen) */
-  wertpapiere?: Record<string, Wertpapier>
-  bewertungen?: Record<string, Bewertung>
   /** Grabsteine: Kennung → Zeitpunkt der Löschung */
   geloescht: Record<string, Zeitpunkt>
 }
 
+/**
+ * Version des Inhalts der Sync-Datei (steht als `schema` in der Datei).
+ * 1 = ohne Feld (bis Dez. 2026), 2 = mit Feld; ändert sich nur, wenn ältere Apps die Datei nicht mehr richtig lesen könnten.
+ */
+export const SCHEMA = 2
+
+export class SchemaFehler extends Error {
+  constructor() {
+    super('Die Daten stammen von einer neueren Version der App. Bitte die Seite neu laden, damit nichts verloren geht.')
+    this.name = 'SchemaFehler'
+  }
+}
+
 export function leererStand(): SyncDaten {
-  return { buchungen: {}, auftraege: {}, vorlagen: {}, kategorien: [], konten: {}, wertpapiere: {}, bewertungen: {}, geloescht: {} }
+  const d = { kategorien: [], geloescht: {} } as unknown as Record<string, unknown>
+  for (const art of EINTRAG_ARTEN) d[art] = {}
+  return d as SyncDaten
+}
+
+const istWoerterbuch = (x: unknown): x is Record<string, unknown> => typeof x === 'object' && x !== null && !Array.isArray(x)
+
+/**
+ * Datenstand aus fremder Quelle (Sync-Datei, gespeicherte Basis, ältere Version) einlesen:
+ * fehlende Arten werden leer ergänzt, unbekannte Felder fallen weg.
+ * Stammt der Stand von einer neueren App-Version, wird nichts übernommen (SchemaFehler).
+ */
+export function datenAuffuellen(roh: unknown): SyncDaten {
+  const o = istWoerterbuch(roh) ? roh : {}
+  if (typeof o.schema === 'number' && o.schema > SCHEMA) throw new SchemaFehler()
+  const d = leererStand() as unknown as Record<string, unknown>
+  for (const art of EINTRAG_ARTEN) if (istWoerterbuch(o[art])) d[art] = o[art]
+  if (Array.isArray(o.kategorien)) d.kategorien = o.kategorien
+  if (istWoerterbuch(o.geloescht)) d.geloescht = o.geloescht
+  return d as SyncDaten
+}
+
+/** Inhalt für die Sync-Datei (mit Schema-Version) */
+export function fuerDatei(d: SyncDaten): SyncDaten & { schema: number } {
+  return { ...d, schema: SCHEMA }
 }
 
 /** Grabsteine, die älter sind, werden aufgeräumt */
@@ -35,15 +66,7 @@ export const GRABSTEIN_AUFBEWAHRUNG = 365 * 86_400_000
 
 /** Alle Kennungen, die im Bestand vorkommen */
 export function kennungen(d: SyncDaten): Set<string> {
-  return new Set([
-    ...Object.keys(d.buchungen),
-    ...Object.keys(d.auftraege),
-    ...Object.keys(d.vorlagen),
-    ...d.kategorien.map((k) => k.id),
-    ...Object.keys(d.konten ?? {}),
-    ...Object.keys(d.wertpapiere ?? {}),
-    ...Object.keys(d.bewertungen ?? {}),
-  ])
+  return new Set([...EINTRAG_ARTEN.flatMap((art) => Object.keys(d[art])), ...d.kategorien.map((k) => k.id)])
 }
 
 /** Inhaltlicher Vergleich unabhängig von der Reihenfolge der Felder */
@@ -125,35 +148,25 @@ export function zusammenfuehren(
   }
 
   const wiederbelebt = new Set<string>()
-  const buchungen = eintraegeZusammenfuehren(b.buchungen, lokal.buchungen, datei.buchungen, geloescht)
-  const auftraege = eintraegeZusammenfuehren(b.auftraege, lokal.auftraege, datei.auftraege, geloescht)
-  const vorlagen = eintraegeZusammenfuehren(b.vorlagen ?? {}, lokal.vorlagen ?? {}, datei.vorlagen ?? {}, geloescht)
-  const konten = eintraegeZusammenfuehren(b.konten ?? {}, lokal.konten ?? {}, datei.konten ?? {}, geloescht)
-  const wertpapiere = eintraegeZusammenfuehren(b.wertpapiere ?? {}, lokal.wertpapiere ?? {}, datei.wertpapiere ?? {}, geloescht)
-  const bewertungen = eintraegeZusammenfuehren(b.bewertungen ?? {}, lokal.bewertungen ?? {}, datei.bewertungen ?? {}, geloescht)
-  for (const w of [buchungen, auftraege, vorlagen, konten, wertpapiere, bewertungen]) w.wiederbelebt.forEach((k) => wiederbelebt.add(k))
+  const ergebnis = leererStand()
+  const ziel = ergebnis as unknown as Record<EintragArt, Record<string, unknown>>
+  for (const art of EINTRAG_ARTEN) {
+    const r = eintraegeZusammenfuehren<unknown>(b[art], lokal[art], datei[art], geloescht)
+    ziel[art] = r.ergebnis
+    r.wiederbelebt.forEach((k) => wiederbelebt.add(k))
+  }
 
   // „Eingetragen bis“ nie zurückdrehen – sonst würde ein Gerät schon eingetragene Termine erneut buchen
-  for (const [k, a] of Object.entries(auftraege.ergebnis)) {
+  for (const [k, a] of Object.entries(ergebnis.auftraege)) {
     const daten = [a.gebuchtBis, lokal.auftraege[k]?.gebuchtBis, datei.auftraege[k]?.gebuchtBis]
       .filter((x): x is number => x !== null && x !== undefined)
-    auftraege.ergebnis[k] = { ...a, gebuchtBis: daten.length ? Math.max(...daten) : null }
+    ergebnis.auftraege[k] = { ...a, gebuchtBis: daten.length ? Math.max(...daten) : null }
   }
 
   const kat = kategorienZusammenfuehren(b.kategorien, lokal.kategorien, datei.kategorien, geloescht)
   kat.wiederbelebt.forEach((k) => wiederbelebt.add(k))
   for (const k of kat.zusammengefasst) geloescht[k] = geloescht[k] ?? jetzt
-
-  const ergebnis: SyncDaten = {
-    buchungen: buchungen.ergebnis,
-    auftraege: auftraege.ergebnis,
-    vorlagen: vorlagen.ergebnis,
-    kategorien: kat.liste,
-    konten: konten.ergebnis,
-    wertpapiere: wertpapiere.ergebnis,
-    bewertungen: bewertungen.ergebnis,
-    geloescht: {},
-  }
+  ergebnis.kategorien = kat.liste
 
   // Grabsteine aufräumen: wiederbelebte, noch vorhandene und sehr alte entfernen
   const vorhanden = kennungen(ergebnis)

@@ -2,7 +2,8 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Buchung } from '../daten/modelle'
 import * as speicher from '../daten/speicher'
-import { abgleichen, ausschalten, einschalten, kontoLesen, statusLaden, type SyncKonto } from './sync'
+import { abgleichen, ausschalten, einschalten, kontoLesen, statusLaden, syncStatus, type SyncKonto } from './sync'
+import { SCHEMA } from './abgleich'
 import { entschluesseln, verschluesseln, KryptoFehler } from './krypto'
 import { repoPruefen } from './github'
 
@@ -55,7 +56,7 @@ async function wechseln(name: string) {
   geraete.set(aktuell, sichern)
 
   const ziel = geraete.get(name)
-  await speicher.bestandErsetzen((ziel?.get('bestand') as speicher.Bestand) ?? { buchungen: [], auftraege: [], vorlagen: [], kategorien: [], konten: [] })
+  await speicher.bestandErsetzen((ziel?.get('bestand') as speicher.Bestand) ?? { buchungen: [], auftraege: [], vorlagen: [], kategorien: [], konten: [], wertpapiere: [], bewertungen: [] })
   for (const k of SCHLUESSEL) {
     const w = ziel?.get(k)
     if (w === undefined) await speicher.wertLoeschen(k)
@@ -85,7 +86,7 @@ beforeEach(() => {
 
 afterEach(async () => {
   await ausschalten()
-  await speicher.bestandErsetzen({ buchungen: [], auftraege: [], vorlagen: [], kategorien: [], konten: [] })
+  await speicher.bestandErsetzen({ buchungen: [], auftraege: [], vorlagen: [], kategorien: [], konten: [], wertpapiere: [], bewertungen: [] })
   await speicher.schliessen()
   vi.unstubAllGlobals()
 })
@@ -164,6 +165,21 @@ describe('Abgleich über GitHub', () => {
     expect(await titel()).toEqual(['Von A', 'Von B'])
     const { wert } = await entschluesseln<{ buchungen: Record<string, Buchung> }>(server.datei!.text, konto.passphrase)
     expect(Object.keys(wert.buchungen).sort()).toEqual(['A1', 'B9'])
+  }, 30_000)
+
+  it('schreibt die Schema-Version mit; Datei einer neueren App-Version wird nicht überschrieben', async () => {
+    await speicher.sichern('buchungen', [buchung('B1', 'Rewe')])
+    await einschalten(konto)
+    const { wert } = await entschluesseln<{ schema?: number }>(server.datei!.text, konto.passphrase)
+    expect(wert.schema).toBe(SCHEMA)
+
+    // Ein anderes Gerät mit neuerer App schreibt Schema + 1
+    server.datei = { text: await verschluesseln({ ...wert, schema: SCHEMA + 1 }, konto.passphrase), sha: 'sha-neu' }
+    await speicher.sichern('buchungen', [buchung('B2', 'Kino')])
+    await abgleichen()
+    expect(syncStatus().fehler).toMatch(/neueren Version/)
+    expect(server.datei.sha).toBe('sha-neu')   // nicht überschrieben
+    expect(await titel()).toEqual(['Kino', 'Rewe'])   // lokal bleibt alles
   }, 30_000)
 
   it('falsche Passphrase auf dem zweiten Gerät: nichts wird eingeschaltet', async () => {

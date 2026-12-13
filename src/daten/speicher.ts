@@ -1,121 +1,179 @@
 /**
- * Dauerhafter Speicher auf dem Gerät (IndexedDB) – ersetzt SwiftData und UserDefaults.
+ * Dauerhafter Speicher auf dem Gerät (IndexedDB).
  *
- * Tabellen: buchungen, auftraege, vorlagen (Schlüssel = kennung) und `werte` für alles Übrige
- * (Kategorien, Basis-Stand des Abgleichs, lokale Sicherungen, Einstellungen …).
+ * Version 2 (Dez. 2026): ein Store je Datenart aus dem Register (`arten.ts`, Schlüssel = kennung).
+ * `werte` hält alles Übrige: Kategorien (Liste mit Reihenfolge), Basis-Stand des Abgleichs,
+ * lokale Sicherungen, Einstellungen …
+ *
+ * Migrationen laufen beim Öffnen in der Upgrade-Transaktion – also ganz oder gar nicht.
+ *   1 → 2: Konten, Wertpapiere und Bewertungen ziehen aus `werte` in eigene Stores.
+ *          Vorher wird der ganze Stand als Sicherung abgelegt („Vor Speicher-Umstellung“).
  */
-import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import type { Aenderung, Bestand, Bewertung, Buchung, Dauerauftrag, Kategorie, Konto, Vorlage, Wertpapier } from './modelle'
+import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction, type StoreNames } from 'idb'
+import { EINTRAG_ARTEN, ERSETZBARE_ARTEN, leererBestand, type Eintrag, type EintragArt } from './arten'
+import type { Aenderung, Bestand, Kategorie } from './modelle'
 
 interface Schema extends DBSchema {
-  buchungen: { key: string; value: Buchung; indexes: { datum: number } }
-  auftraege: { key: string; value: Dauerauftrag }
-  vorlagen: { key: string; value: Vorlage }
+  buchungen: { key: string; value: Eintrag<'buchungen'>; indexes: { datum: number } }
+  auftraege: { key: string; value: Eintrag<'auftraege'> }
+  vorlagen: { key: string; value: Eintrag<'vorlagen'> }
+  konten: { key: string; value: Eintrag<'konten'> }
+  wertpapiere: { key: string; value: Eintrag<'wertpapiere'> }
+  bewertungen: { key: string; value: Eintrag<'bewertungen'> }
   werte: { key: string; value: unknown }
 }
 
-export type Tabelle = 'buchungen' | 'auftraege' | 'vorlagen'
+// Jede Einzel-Art aus dem Register hat einen Store (sonst Typfehler hier)
+const STORES_VOLLSTAENDIG: Exclude<EintragArt, StoreNames<Schema>> extends never ? true : never = true
+void STORES_VOLLSTAENDIG
 
 export type { Bestand } from './modelle'
 
 const NAME = 'finanzplaner'
+export const VERSION = 2
+/** Hier legt die Migration die Kopie des alten Stands ab; `sicherung.ts` übernimmt sie in die Liste */
+export const UMSTELLUNG_SICHERUNG = 'umstellung.sicherung'
+
 let verbindung: Promise<IDBPDatabase<Schema>> | null = null
+const ALLE_STORES: StoreNames<Schema>[] = [...EINTRAG_ARTEN, 'werte']
+
+type Upgrade = IDBPTransaction<Schema, StoreNames<Schema>[], 'versionchange'>
+
+/** Version 1 → 2: Listen aus `werte` in eigene Stores verschieben (in der Upgrade-Transaktion) */
+async function nachVersion2(tx: Upgrade): Promise<void> {
+  const werte = tx.objectStore('werte')
+  const [buchungen, auftraege, vorlagen, kategorien, ...listen] = await Promise.all([
+    tx.objectStore('buchungen').getAll(),
+    tx.objectStore('auftraege').getAll(),
+    tx.objectStore('vorlagen').getAll(),
+    werte.get('kategorien'),
+    werte.get('konten'),
+    werte.get('wertpapiere'),
+    werte.get('bewertungen'),
+  ])
+  const [konten, wertpapiere, bewertungen] = listen.map((l) => (Array.isArray(l) ? l : []))
+  const vorher: Bestand = {
+    buchungen, auftraege, vorlagen, kategorien: Array.isArray(kategorien) ? kategorien : [],
+    konten, wertpapiere, bewertungen,
+  }
+  const schritte: Promise<unknown>[] = []
+  // Sicherheitskopie nur, wenn es überhaupt Daten gibt
+  if (Object.values(vorher).some((l) => l.length > 0)) {
+    schritte.push(werte.put({ datum: Date.now(), bestand: vorher }, UMSTELLUNG_SICHERUNG))
+  }
+  for (const e of konten) schritte.push(tx.objectStore('konten').put(e))
+  for (const e of wertpapiere) schritte.push(tx.objectStore('wertpapiere').put(e))
+  for (const e of bewertungen) schritte.push(tx.objectStore('bewertungen').put(e))
+  for (const s of ['konten', 'wertpapiere', 'bewertungen']) schritte.push(werte.delete(s))
+  await Promise.all(schritte)
+}
+
+function oeffnen(): Promise<IDBPDatabase<Schema>> {
+  return new Promise((ok, fehler) => {
+    openDB<Schema>(NAME, VERSION, {
+      upgrade(d, alt, _neu, tx) {
+        if (alt < 1) {
+          const buchungen = d.createObjectStore('buchungen', { keyPath: 'kennung' })
+          buchungen.createIndex('datum', 'datum')
+          d.createObjectStore('auftraege', { keyPath: 'kennung' })
+          d.createObjectStore('vorlagen', { keyPath: 'kennung' })
+          d.createObjectStore('werte')
+        }
+        if (alt < 2) {
+          d.createObjectStore('konten', { keyPath: 'kennung' })
+          d.createObjectStore('wertpapiere', { keyPath: 'kennung' })
+          d.createObjectStore('bewertungen', { keyPath: 'kennung' })
+          // Schlägt das Verschieben fehl, wird die ganze Umstellung abgebrochen – die Daten bleiben in Version 1
+          if (alt >= 1) nachVersion2(tx).catch(() => { try { tx.abort() } catch { /* schon beendet */ } })
+        }
+      },
+      // Eine ältere App-Version ist noch in einem anderen Fenster offen und hält die Datenbank fest
+      blocked() {
+        fehler(new Error('Der Finanzplaner ist noch in einem anderen Fenster oder Tab geöffnet. Bitte dort schließen und diese Seite neu laden.'))
+      },
+      // Eine neuere App-Version will umstellen: Verbindung freigeben und neu laden, damit sie weitermachen kann
+      blocking(_aktuell, _neu, ereignis) {
+        ;(ereignis.target as IDBDatabase).close()
+        verbindung = null
+        if (typeof location !== 'undefined' && typeof window !== 'undefined') location.reload()
+      },
+    }).then(ok, fehler)
+  })
+}
 
 function db(): Promise<IDBPDatabase<Schema>> {
-  verbindung ??= openDB<Schema>(NAME, 1, {
-    upgrade(d) {
-      const buchungen = d.createObjectStore('buchungen', { keyPath: 'kennung' })
-      buchungen.createIndex('datum', 'datum')
-      d.createObjectStore('auftraege', { keyPath: 'kennung' })
-      d.createObjectStore('vorlagen', { keyPath: 'kennung' })
-      d.createObjectStore('werte')
-    },
-  })
+  verbindung ??= oeffnen()
+  verbindung.catch(() => { verbindung = null })   // nächster Zugriff versucht es erneut
   return verbindung
 }
 
 /** Nur für Tests: Verbindung schließen und vergessen */
 export async function schliessen(): Promise<void> {
-  if (verbindung) (await verbindung).close()
+  if (verbindung) (await verbindung.catch(() => null))?.close()
   verbindung = null
 }
 
 export async function bestandLaden(): Promise<Bestand> {
   const d = await db()
-  const [buchungen, auftraege, vorlagen, kategorien, konten, wertpapiere, bewertungen] = await Promise.all([
-    d.getAll('buchungen'),
-    d.getAll('auftraege'),
-    d.getAll('vorlagen'),
-    d.get('werte', 'kategorien') as Promise<Kategorie[] | undefined>,
-    d.get('werte', 'konten') as Promise<Konto[] | undefined>,
-    d.get('werte', 'wertpapiere') as Promise<Wertpapier[] | undefined>,
-    d.get('werte', 'bewertungen') as Promise<Bewertung[] | undefined>,
+  const tx = d.transaction(ALLE_STORES, 'readonly')
+  const b = leererBestand() as unknown as Record<string, unknown[]>
+  const [kategorien, ...listen] = await Promise.all([
+    tx.objectStore('werte').get('kategorien') as Promise<Kategorie[] | undefined>,
+    ...EINTRAG_ARTEN.map((art) => tx.objectStore(art).getAll() as Promise<unknown[]>),
   ])
-  return {
-    buchungen, auftraege, vorlagen, kategorien: kategorien ?? [], konten: konten ?? [],
-    wertpapiere: wertpapiere ?? [], bewertungen: bewertungen ?? [],
-  }
+  EINTRAG_ARTEN.forEach((art, i) => { b[art] = listen[i] })
+  b.kategorien = kategorien ?? []
+  return b as unknown as Bestand
 }
 
 /** Einträge anlegen oder ersetzen */
-export async function sichern<T extends Tabelle>(tabelle: T, eintraege: Schema[T]['value'][]): Promise<void> {
-  const tx = (await db()).transaction(tabelle, 'readwrite')
-  await Promise.all([...eintraege.map((e) => tx.store.put(e as never)), tx.done])
+export async function sichern<A extends EintragArt>(art: A, eintraege: Eintrag<A>[]): Promise<void> {
+  await anwenden({ sichern: { [art]: eintraege } })
 }
 
-export async function loeschen(tabelle: Tabelle, kennungen: string[]): Promise<void> {
-  const tx = (await db()).transaction(tabelle, 'readwrite')
-  await Promise.all([...kennungen.map((k) => tx.store.delete(k)), tx.done])
+export async function loeschen(art: EintragArt, kennungen: string[]): Promise<void> {
+  await anwenden({ loeschen: { [art]: kennungen } })
 }
 
 export async function kategorienSichern(liste: Kategorie[]): Promise<void> {
-  await wertSetzen('kategorien', liste)
-}
-
-export async function kontenSichern(liste: Konto[]): Promise<void> {
-  await wertSetzen('konten', liste)
-}
-
-export async function wertpapiereSichern(liste: Wertpapier[]): Promise<void> {
-  await wertSetzen('wertpapiere', liste)
-}
-
-export async function bewertungenSichern(liste: Bewertung[]): Promise<void> {
-  await wertSetzen('bewertungen', liste)
+  await anwenden({ kategorien: liste })
 }
 
 /** Ganzen Bestand in einem Rutsch ersetzen (nach Abgleich, Import „Ersetzen“, Wiederherstellen) */
 export async function bestandErsetzen(b: Bestand): Promise<void> {
-  const d = await db()
-  const tx = d.transaction(['buchungen', 'auftraege', 'vorlagen', 'werte'], 'readwrite')
-  const schritte: Promise<unknown>[] = [
-    tx.objectStore('buchungen').clear(),
-    tx.objectStore('auftraege').clear(),
-    tx.objectStore('vorlagen').clear(),
-  ]
-  for (const e of b.buchungen) schritte.push(tx.objectStore('buchungen').put(e))
-  for (const e of b.auftraege) schritte.push(tx.objectStore('auftraege').put(e))
-  for (const e of b.vorlagen) schritte.push(tx.objectStore('vorlagen').put(e))
-  schritte.push(tx.objectStore('werte').put(b.kategorien, 'kategorien'))
-  schritte.push(tx.objectStore('werte').put(b.konten ?? [], 'konten'))
-  schritte.push(tx.objectStore('werte').put(b.wertpapiere ?? [], 'wertpapiere'))
-  schritte.push(tx.objectStore('werte').put(b.bewertungen ?? [], 'bewertungen'))
-  await Promise.all([...schritte, tx.done])
+  await schreiben({ kategorien: b.kategorien }, b)
 }
 
-/** Änderungssatz in EINER Transaktion schreiben – schlägt etwas fehl, wird nichts geschrieben */
+/**
+ * Änderungssatz in EINER Transaktion schreiben – schlägt etwas fehl, wird nichts geschrieben.
+ * Reihenfolge wie `aenderungAnwenden`: ganze Listen ersetzen, dann löschen, dann sichern.
+ */
 export async function anwenden(a: Aenderung): Promise<void> {
+  await schreiben(a)
+}
+
+/** `alles`: zusätzlich jede Einzel-Art komplett durch diesen Bestand ersetzen */
+async function schreiben(a: Aenderung, alles?: Bestand): Promise<void> {
   const d = await db()
-  const tx = d.transaction(['buchungen', 'auftraege', 'vorlagen', 'werte'], 'readwrite')
+  const tx = d.transaction(ALLE_STORES, 'readwrite')
   const schritte: Promise<unknown>[] = []
   try {
-    for (const art of ['buchungen', 'auftraege', 'vorlagen'] as const) {
+    const ersetzen = (art: EintragArt, liste: readonly unknown[]) => {
+      const store = tx.objectStore(art)
+      schritte.push(store.clear())
+      for (const e of liste) schritte.push(store.put(e as never))
+    }
+    if (alles) for (const art of EINTRAG_ARTEN) ersetzen(art, alles[art])
+    for (const art of ERSETZBARE_ARTEN) {
+      const liste = a[art]
+      if (liste === undefined) continue
+      if (art === 'kategorien') schritte.push(tx.objectStore('werte').put(liste, 'kategorien'))
+      else ersetzen(art, liste)
+    }
+    for (const art of EINTRAG_ARTEN) {
       const store = tx.objectStore(art)
       for (const k of a.loeschen?.[art] ?? []) schritte.push(store.delete(k))
       for (const e of a.sichern?.[art] ?? []) schritte.push(store.put(e as never))   // ungültige Einträge werfen sofort
-    }
-    for (const art of ['kategorien', 'konten', 'wertpapiere', 'bewertungen'] as const) {
-      if (a[art] !== undefined) schritte.push(tx.objectStore('werte').put(a[art], art))
     }
     await Promise.all([...schritte, tx.done])
   } catch (e) {

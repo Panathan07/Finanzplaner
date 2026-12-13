@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Buchung, Dauerauftrag, Kategorie } from '../daten/modelle'
-import { GRABSTEIN_AUFBEWAHRUNG, leererStand, zusammenfuehren, type SyncDaten } from './abgleich'
+import {
+  datenAuffuellen, fuerDatei, GRABSTEIN_AUFBEWAHRUNG, leererStand, SCHEMA, SchemaFehler, zusammenfuehren, type SyncDaten,
+} from './abgleich'
 
 const JETZT = new Date(2026, 11, 11, 12).getTime()
 
@@ -208,8 +210,9 @@ describe('Abgleich – Konten', () => {
   it('verliert keine Konten, wenn eine ältere App-Version die Datei ohne Konten geschrieben hat', () => {
     const basis = stand([], { konten: { T: konto('T', 'Tagesgeld') } })
     const lokal = stand([], { konten: { T: konto('T', 'Tagesgeld') } })
-    const alteDatei = stand()
-    delete alteDatei.konten
+    const roh: Record<string, unknown> = { ...stand() }
+    delete roh.konten
+    const alteDatei = datenAuffuellen(roh)
     expect(Object.keys(zusammenfuehren(basis, lokal, alteDatei, true, JETZT).konten!)).toEqual(['T'])
   })
 
@@ -241,9 +244,10 @@ describe('Abgleich – Depot', () => {
 
   it('verliert kein Depot, wenn eine ältere App-Version die Datei geschrieben hat', () => {
     const lokal = stand([], { wertpapiere: { W: papier('W', 'World') }, bewertungen: { 'W|1': wert('W', 1, 1000) } })
-    const alteDatei = stand()
-    delete alteDatei.wertpapiere
-    delete alteDatei.bewertungen
+    const roh: Record<string, unknown> = { ...stand() }
+    delete roh.wertpapiere
+    delete roh.bewertungen
+    const alteDatei = datenAuffuellen(roh)
     const z = zusammenfuehren(lokal, lokal, alteDatei, true, JETZT)
     expect(Object.keys(z.wertpapiere!)).toEqual(['W'])
     expect(Object.keys(z.bewertungen!)).toEqual(['W|1'])
@@ -254,5 +258,22 @@ describe('Abgleich – Depot', () => {
     const z = zusammenfuehren(basis, stand(), basis, true, JETZT)
     expect(z.bewertungen).toEqual({})
     expect(z.geloescht['W|1']).toBe(JETZT)
+  })
+})
+
+describe('Abgleich – Schema der Sync-Datei', () => {
+  it('ergänzt fehlende Arten und lässt Unbekanntes weg', () => {
+    const d = datenAuffuellen({ buchungen: { A: 1 }, kategorien: [], fremd: true, geloescht: { X: 5 } })
+    expect(Object.keys(d).sort()).toEqual(['auftraege', 'bewertungen', 'buchungen', 'geloescht', 'kategorien', 'konten', 'vorlagen', 'wertpapiere'])
+    expect(d.geloescht).toEqual({ X: 5 })
+    expect(datenAuffuellen(null)).toEqual(leererStand())
+  })
+  it('schreibt die Schema-Version mit und liest sie wieder', () => {
+    const datei = fuerDatei(leererStand())
+    expect(datei.schema).toBe(SCHEMA)
+    expect(datenAuffuellen(datei)).toEqual(leererStand())
+  })
+  it('übernimmt nichts aus einer Datei einer neueren App-Version', () => {
+    expect(() => datenAuffuellen({ ...leererStand(), schema: SCHEMA + 1 })).toThrow(SchemaFehler)
   })
 })

@@ -27,3 +27,18 @@ describe('Änderungssatz', () => {
     expect(istLeer({ konten: [] })).toBe(false)
   })
 })
+
+describe('Änderungssatz für alle Arten', () => {
+  const konto = (kennung: string, name = kennung) => ({ kennung, name, art: 'tagesgeld' as const, archiviert: false, erstelltAm: 0 }) as unknown as Bestand['konten'][number]
+  it('Konten auch einzeln sichern und löschen', () => {
+    const start = { ...bestand, konten: [konto('K1'), konto('K2')] }
+    const neu = aenderungAnwenden(start, { sichern: { konten: [konto('K2', 'neu'), konto('K3')] }, loeschen: { konten: ['K1'] } })
+    expect(neu.konten.map((k) => [k.kennung, k.name])).toEqual([['K2', 'neu'], ['K3', 'K3']])
+  })
+  it('erst ersetzen, dann einzeln – und spätere ganze Liste verwirft frühere Einzeländerungen', () => {
+    const z = verbinden({ sichern: { konten: [konto('A')] } }, { konten: [konto('B')] }, { sichern: { konten: [konto('C')] } })
+    expect(z.konten!.map((k) => k.kennung)).toEqual(['B'])
+    expect(z.sichern!.konten!.map((k) => k.kennung)).toEqual(['C'])
+    expect(aenderungAnwenden(bestand, z).konten.map((k) => k.kennung)).toEqual(['B', 'C'])
+  })
+})

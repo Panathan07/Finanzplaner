@@ -62,7 +62,7 @@ export function dauerauftragSichern(
     if (!eingabe.nachbuchen) neu.gebuchtBis = termine(neu, null, gestern).at(-1) ?? null
   }
 
-  const { auftrag, buchungen } = mitFaelligen(neu, bestand.bewertungen ?? [], jetzt)
+  const { auftrag, buchungen } = mitFaelligen(neu, bestand.bewertungen, jetzt)
   const korrigiert = alt && eingabe.aufBisherige ? aufBuchungenAnwenden(alt, neu, bestand.buchungen) : []
   return {
     aenderung: { sichern: { auftraege: [auftrag], buchungen: [...korrigiert, ...buchungen] } },
@@ -89,7 +89,7 @@ export function fortsetzenUndEintragen(
   auftrag: Dauerauftrag,
   jetzt = Date.now(),
 ): Aenderung {
-  const r = mitFaelligen(fortsetzen(auftrag, jetzt), bestand.bewertungen ?? [], jetzt)
+  const r = mitFaelligen(fortsetzen(auftrag, jetzt), bestand.bewertungen, jetzt)
   return { sichern: { auftraege: [r.auftrag], buchungen: r.buchungen } }
 }
 

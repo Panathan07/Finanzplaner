@@ -12,14 +12,14 @@ const b = (kennung: string, betrag = 100): Buchung => ({
   wiederkehrend: false, dauerauftragID: null,
 })
 const kat: Kategorie = { id: 'K1', name: 'Sonstiges', typ: 'Ausgabe', symbol: 'circle-ellipsis', farbe: '#8E8E93' }
-const bestand = (buchungen: Buchung[]): Bestand => ({ buchungen, auftraege: [], vorlagen: [], kategorien: [kat], konten: [] })
+const bestand = (buchungen: Buchung[]): Bestand => ({ buchungen, auftraege: [], vorlagen: [], kategorien: [kat], konten: [], wertpapiere: [], bewertungen: [] })
 const TAG = 86_400_000
 const T0 = new Date(2026, 5, 10, 12).getTime()
 
 afterEach(async () => {
   for (const s of await sicherungenLesen()) await wertLoeschen(`sicherung.daten.${s.id}`)
   await wertLoeschen('sicherung.index')
-  await bestandErsetzen({ buchungen: [], auftraege: [], vorlagen: [], kategorien: [], konten: [] })
+  await bestandErsetzen({ buchungen: [], auftraege: [], vorlagen: [], kategorien: [], konten: [], wertpapiere: [], bewertungen: [] })
   await schliessen()
 })
 

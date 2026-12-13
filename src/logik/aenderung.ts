@@ -1,10 +1,10 @@
 /** Änderungssätze (siehe `Aenderung` in modelle.ts): anwenden, verbinden, zählen – rein, ohne Speicher */
+import { EINTRAG_ARTEN, ERSETZBARE_ARTEN } from '../daten/arten'
 import type { Aenderung, Bestand } from '../daten/modelle'
 
-const EINZELN = ['buchungen', 'auftraege', 'vorlagen'] as const
-const LISTEN = ['kategorien', 'konten', 'wertpapiere', 'bewertungen'] as const
+type MitKennung = { kennung: string }
 
-function ersetzen<T extends { kennung: string }>(alt: readonly T[], neu: readonly T[], weg: readonly string[]): T[] {
+function ersetzen<T extends MitKennung>(alt: readonly T[], neu: readonly T[], weg: readonly string[]): T[] {
   const loeschen = new Set(weg)
   const neuNach = new Map(neu.map((e) => [e.kennung, e]))
   const ergebnis: T[] = []
@@ -17,43 +17,53 @@ function ersetzen<T extends { kennung: string }>(alt: readonly T[], neu: readonl
   return ergebnis
 }
 
-/** Änderung auf einen Bestand anwenden (neuer Bestand; unveränderte Listen bleiben dieselben Objekte) */
+/**
+ * Änderung auf einen Bestand anwenden (neuer Bestand; unveränderte Listen bleiben dieselben Objekte).
+ * Erst ganze Listen ersetzen, dann einzelne Einträge löschen und sichern.
+ */
 export function aenderungAnwenden(b: Bestand, a: Aenderung): Bestand {
   const neu: Bestand = { ...b }
-  for (const art of EINZELN) {
+  const listen = neu as unknown as Record<string, unknown[]>
+  for (const art of ERSETZBARE_ARTEN) if (a[art] !== undefined) listen[art] = a[art]
+  for (const art of EINTRAG_ARTEN) {
     const s = a.sichern?.[art] ?? [], l = a.loeschen?.[art] ?? []
-    if (s.length > 0 || l.length > 0) (neu[art] as unknown) = ersetzen(b[art] as { kennung: string }[], s as { kennung: string }[], l)
+    if (s.length > 0 || l.length > 0) listen[art] = ersetzen(listen[art] as MitKennung[], s as MitKennung[], l)
   }
-  for (const art of LISTEN) if (a[art] !== undefined) (neu[art] as unknown) = a[art]
   return neu
 }
 
 /** Mehrere Änderungen zu einer zusammenfassen (spätere gewinnen) */
 export function verbinden(...liste: (Aenderung | null | undefined)[]): Aenderung {
   const z: Aenderung = {}
+  const sichern = () => (z.sichern ??= {}) as Record<string, MitKennung[] | undefined>
+  const loeschen = () => (z.loeschen ??= {}) as Record<string, string[] | undefined>
   for (const a of liste) {
     if (!a) continue
-    for (const art of EINZELN) {
-      const s = a.sichern?.[art], l = a.loeschen?.[art]
+    // Eine ganze Liste ersetzt alles, was vorher einzeln an dieser Art geändert wurde
+    for (const art of ERSETZBARE_ARTEN) {
+      if (a[art] === undefined) continue
+      ;(z as Record<string, unknown>)[art] = a[art]
+      if (z.sichern && art in z.sichern) delete (z.sichern as Record<string, unknown>)[art]
+      if (z.loeschen && art in z.loeschen) delete (z.loeschen as Record<string, unknown>)[art]
+    }
+    for (const art of EINTRAG_ARTEN) {
+      const s = a.sichern?.[art] as MitKennung[] | undefined, l = a.loeschen?.[art]
       if (s?.length) {
-        z.sichern ??= {}
-        const bisher = (z.sichern[art] ?? []) as { kennung: string }[]
         const neu = new Set(s.map((e) => e.kennung))
-        ;(z.sichern[art] as unknown) = [...bisher.filter((e) => !neu.has(e.kennung)), ...s]
-        if (z.loeschen?.[art]) z.loeschen[art] = z.loeschen[art]!.filter((k) => !neu.has(k))
+        sichern()[art] = [...(sichern()[art] ?? []).filter((e) => !neu.has(e.kennung)), ...s]
+        if (z.loeschen?.[art]) loeschen()[art] = z.loeschen[art]!.filter((k) => !neu.has(k))
       }
       if (l?.length) {
-        z.loeschen ??= {}
-        z.loeschen[art] = [...new Set([...(z.loeschen[art] ?? []), ...l])]
-        if (z.sichern?.[art]) (z.sichern[art] as unknown) = (z.sichern[art] as { kennung: string }[]).filter((e) => !l.includes(e.kennung))
+        loeschen()[art] = [...new Set([...(z.loeschen?.[art] ?? []), ...l])]
+        if (z.sichern?.[art]) sichern()[art] = sichern()[art]!.filter((e) => !l.includes(e.kennung))
       }
     }
-    for (const art of LISTEN) if (a[art] !== undefined) (z[art] as unknown) = a[art]
   }
   return z
 }
 
 /** Ändert der Satz überhaupt etwas? */
 export function istLeer(a: Aenderung): boolean {
-  return EINZELN.every((art) => !a.sichern?.[art]?.length && !a.loeschen?.[art]?.length) && LISTEN.every((art) => a[art] === undefined)
+  return EINTRAG_ARTEN.every((art) => !a.sichern?.[art]?.length && !a.loeschen?.[art]?.length)
+    && ERSETZBARE_ARTEN.every((art) => a[art] === undefined)
 }

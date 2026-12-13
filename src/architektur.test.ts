@@ -4,8 +4,8 @@
  * Schichten (Ordner unter src/):
  *   ansichten   → darf alles außer Speicher-Werte (nur Typen) und Sync-Interna
  *   komponenten → logik, daten/modelle, daten/DatenKontext, daten/ereignisse, andere komponenten
- *   anwendung   → logik, daten/modelle (rein: kein Speicher, keine Oberfläche)
- *   logik       → logik, daten/modelle
+ *   anwendung   → logik, daten/modelle, daten/arten (rein: kein Speicher, keine Oberfläche)
+ *   logik       → logik, daten/modelle, daten/arten (Register, rein)
  *   daten       → daten, logik, anwendung, reine Sync-Teile (abgleich, altdatei, krypto)
  *   sync        → sync, daten, logik
  * Niemand außer App.tsx/main.tsx und den Ansichten selbst importiert aus `ansichten`.
@@ -50,8 +50,8 @@ function verstoss(i: Import): string | null {
   switch (von) {
     case 'logik':
     case 'anwendung':
-      if (nach === 'logik' || ziel === 'daten/modelle' || (von === 'anwendung' && nach === 'anwendung')) return null
-      return `${von} ist rein: nur logik und daten/modelle`
+      if (nach === 'logik' || ziel === 'daten/modelle' || ziel === 'daten/arten' || (von === 'anwendung' && nach === 'anwendung')) return null
+      return `${von} ist rein: nur logik, daten/modelle und daten/arten`
     case 'komponenten':
       if (nach === 'logik' || nach === 'komponenten' || ['daten/modelle', 'daten/DatenKontext', 'daten/ereignisse'].includes(ziel)) return null
       return 'Komponenten: nur logik, komponenten, daten/modelle, DatenKontext, ereignisse'

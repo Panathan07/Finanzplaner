@@ -1,27 +1,20 @@
-/** Umwandeln zwischen dem gespeicherten Bestand und dem Datenstand des Abgleichs */
+/** Umwandeln zwischen dem gespeicherten Bestand und dem Datenstand des Abgleichs (über das Register) */
 import { leererStand, type SyncDaten } from '../sync/abgleich'
+import { EINTRAG_ARTEN } from './arten'
 import type { Bestand } from './modelle'
 
 export function alsSyncDaten(b: Bestand): SyncDaten {
   const d = leererStand()
-  for (const e of b.buchungen) d.buchungen[e.kennung] = e
-  for (const e of b.auftraege) d.auftraege[e.kennung] = e
-  for (const e of b.vorlagen) d.vorlagen[e.kennung] = e
+  for (const art of EINTRAG_ARTEN) {
+    const ziel = d[art] as Record<string, unknown>
+    for (const e of b[art]) ziel[e.kennung] = e
+  }
   d.kategorien = b.kategorien
-  for (const k of b.konten ?? []) d.konten![k.kennung] = k
-  for (const w of b.wertpapiere ?? []) d.wertpapiere![w.kennung] = w
-  for (const w of b.bewertungen ?? []) d.bewertungen![w.kennung] = w
   return d
 }
 
 export function alsBestand(d: SyncDaten): Bestand {
-  return {
-    buchungen: Object.values(d.buchungen),
-    auftraege: Object.values(d.auftraege),
-    vorlagen: Object.values(d.vorlagen ?? {}),
-    kategorien: d.kategorien,
-    konten: Object.values(d.konten ?? {}),
-    wertpapiere: Object.values(d.wertpapiere ?? {}),
-    bewertungen: Object.values(d.bewertungen ?? {}),
-  }
+  const b = { kategorien: d.kategorien } as Record<string, unknown>
+  for (const art of EINTRAG_ARTEN) b[art] = Object.values(d[art] ?? {})
+  return b as unknown as Bestand
 }

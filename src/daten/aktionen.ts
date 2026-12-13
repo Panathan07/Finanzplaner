@@ -8,7 +8,7 @@ import { anwenden, bestandErsetzen, bestandLaden } from './speicher'
 /** Fällige Termine aller Daueraufträge eintragen (beim Start und beim Zurückkehren in die App) */
 export async function planerAusfuehren(stichtag = Date.now()): Promise<number> {
   const { auftraege, bewertungen } = await bestandLaden()
-  const neu = faelligEintragen(auftraege, bewertungen ?? [], stichtag)
+  const neu = faelligEintragen(auftraege, bewertungen, stichtag)
   const anzahl = neu.sichern?.buchungen?.length ?? 0
   if (anzahl === 0) return 0
   await anwenden(neu)   // Buchungen und Auftragsstand zusammen oder gar nicht

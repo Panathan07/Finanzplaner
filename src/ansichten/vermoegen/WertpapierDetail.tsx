@@ -30,7 +30,7 @@ export function WertpapierDetail({ papier, depot, zurueck, aktionen }: {
   const divGesamt = dividenden(bestand.buchungen, new Set([papier.kennung]), 0, Date.now())
   const einstand = useMemo(() => fifo(papier, bestand.buchungen), [papier, bestand.buchungen])
   const sparplaene = bestand.auftraege.filter((a) => a.wertpapier === papier.kennung)
-  const werte = (bestand.bewertungen ?? []).filter((b) => b.wertpapier === papier.kennung).sort((a, b) => b.datum - a.datum)
+  const werte = bestand.bewertungen.filter((b) => b.wertpapier === papier.kennung).sort((a, b) => b.datum - a.datum)
   const bewegungen = useMemo(() => [
     ...fluesse(bestand.buchungen, depot.kennung, papier.kennung),
     ...bestand.buchungen.filter((b) => istDividende(b) && b.wertpapier === papier.kennung),
@@ -155,7 +155,7 @@ export function WertpapierDetail({ papier, depot, zurueck, aktionen }: {
           schliessen={() => setLoeschen(null)}
           knoepfe={[{
             text: 'Löschen', destruktiv: true,
-            ausfuehren: () => void bewertungenSetzen((bestand.bewertungen ?? []).filter((b) => b.kennung !== loeschen.kennung)),
+            ausfuehren: () => void bewertungenSetzen(bestand.bewertungen.filter((b) => b.kennung !== loeschen.kennung)),
           }]}
         />
       )}

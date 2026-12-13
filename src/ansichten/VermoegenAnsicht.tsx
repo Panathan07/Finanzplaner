@@ -91,7 +91,7 @@ function Uebersicht({ konten, oeffnen, formular }: {
   const hatDepot = konten.some((k) => k.art === 'depot')
   const ziele = useMemo(() => gespartNachZiel(jahrBuchungen, bestand.konten, dd), [jahrBuchungen, bestand.konten, dd])
   const dividendenJahr = useMemo(() => dividenden(
-    bestand.buchungen, new Set((bestand.wertpapiere ?? []).map((w) => w.kennung)), new Date(jahr, 0, 1).getTime(), jetzt,
+    bestand.buchungen, new Set(bestand.wertpapiere.map((w) => w.kennung)), new Date(jahr, 0, 1).getTime(), jetzt,
   ), [bestand.buchungen, bestand.wertpapiere, jahr])
 
   const vorschlaege = useMemo(() => umwandelVorschlaege(bestand), [bestand])

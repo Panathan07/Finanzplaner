@@ -29,7 +29,7 @@ function buchung(kennung: string, dauerauftragID: string | null, teil: Partial<B
 
 describe('dauerauftragSichern', () => {
   it('neuer Auftrag mit Nachbuchen: Auftrag und vergangene Termine in einem Satz', () => {
-    const { aenderung, auftrag: a } = dauerauftragSichern({ buchungen: [] }, null,
+    const { aenderung, auftrag: a } = dauerauftragSichern({ buchungen: [], bewertungen: [] }, null,
       { felder: felder(), pausiert: false, nachbuchen: true, aufBisherige: false }, JETZT)
     expect(a.start).toBe(tag(2026, 1, 1))   // auf Tagesanfang gesetzt
     expect(aenderung.sichern?.auftraege).toEqual([a])
@@ -38,7 +38,7 @@ describe('dauerauftragSichern', () => {
   })
 
   it('neuer Auftrag ohne Nachbuchen: vergangene Termine gelten als erledigt', () => {
-    const { aenderung, auftrag: a } = dauerauftragSichern({ buchungen: [] }, null,
+    const { aenderung, auftrag: a } = dauerauftragSichern({ buchungen: [], bewertungen: [] }, null,
       { felder: felder(), pausiert: false, nachbuchen: false, aufBisherige: false }, JETZT)
     expect(aenderung.sichern?.buchungen).toEqual([])
     expect(a.gebuchtBis).toBe(tag(2026, 4, 1))
@@ -47,20 +47,20 @@ describe('dauerauftragSichern', () => {
   it('Bearbeiten mit „auf bisherige übertragen“ korrigiert die eingetragenen Buchungen', () => {
     const alt = auftrag({ gebuchtBis: tag(2026, 4, 1) })
     const buchungen = [buchung('B1', 'A1'), buchung('B2', 'A1', { datum: tag(2026, 2, 1) }), buchung('X', null)]
-    const r = dauerauftragSichern({ buchungen }, alt,
+    const r = dauerauftragSichern({ buchungen, bewertungen: [] }, alt,
       { felder: felder({ betrag: 52000 }), pausiert: false, nachbuchen: true, aufBisherige: true }, JETZT)
     expect(r.auftrag.kennung).toBe('A1')
     expect(r.aenderung.sichern?.buchungen?.map((b) => [b.kennung, b.betrag])).toEqual([['B1', 52000], ['B2', 52000]])
   })
 
   it('Bearbeiten ohne Übertragen lässt Buchungen unverändert', () => {
-    const r = dauerauftragSichern({ buchungen: [buchung('B1', 'A1')] }, auftrag({ gebuchtBis: tag(2026, 4, 1) }),
+    const r = dauerauftragSichern({ buchungen: [buchung('B1', 'A1')], bewertungen: [] }, auftrag({ gebuchtBis: tag(2026, 4, 1) }),
       { felder: felder({ betrag: 52000 }), pausiert: false, nachbuchen: true, aufBisherige: false }, JETZT)
     expect(r.aenderung.sichern?.buchungen).toEqual([])
   })
 
   it('Pausieren im Formular trägt nichts ein', () => {
-    const r = dauerauftragSichern({ buchungen: [] }, auftrag({ gebuchtBis: tag(2026, 1, 1) }),
+    const r = dauerauftragSichern({ buchungen: [], bewertungen: [] }, auftrag({ gebuchtBis: tag(2026, 1, 1) }),
       { felder: felder(), pausiert: true, nachbuchen: true, aufBisherige: false }, JETZT)
     expect(r.auftrag.pausiert).toBe(true)
     expect(r.aenderung.sichern?.buchungen).toEqual([])
@@ -81,7 +81,7 @@ describe('fortsetzen und pausieren', () => {
   it('Fortsetzen überspringt verpasste Termine und trägt den heutigen ein', () => {
     const heute = tag(2026, 4, 1) + 3600_000
     const a = auftrag({ pausiert: true, gebuchtBis: tag(2026, 1, 1) })
-    const r = fortsetzenUndEintragen({}, a, heute)
+    const r = fortsetzenUndEintragen({ bewertungen: [] }, a, heute)
     expect(r.sichern?.auftraege?.[0].pausiert).toBe(false)
     expect(r.sichern?.buchungen?.map((b) => iso(b.datum))).toEqual(['2026-04-01'])
     expect(r.sichern?.auftraege?.[0].gebuchtBis).toBe(tag(2026, 4, 1))

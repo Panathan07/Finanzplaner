@@ -10,14 +10,14 @@ const b = (kennung: string, betrag = 100): Buchung => ({
 })
 
 afterEach(async () => {
-  await bestandErsetzen({ buchungen: [], auftraege: [], vorlagen: [], kategorien: [], konten: [] })
+  await bestandErsetzen({ buchungen: [], auftraege: [], vorlagen: [], kategorien: [], konten: [], wertpapiere: [], bewertungen: [] })
   await schliessen()
 })
 
 describe('Speicher (IndexedDB)', () => {
   it('Änderungssatz: alles in einer Transaktion', async () => {
     await sichern('buchungen', [b('A'), b('B')])
-    await anwenden({ sichern: { buchungen: [b('C')] }, loeschen: { buchungen: ['A'] }, konten: [] })
+    await anwenden({ sichern: { buchungen: [b('C')] }, loeschen: { buchungen: ['A'] }, konten: [], wertpapiere: [], bewertungen: [] })
     expect((await bestandLaden()).buchungen.map((x) => x.kennung).sort()).toEqual(['B', 'C'])
     // Ein ungültiger Eintrag (ohne Kennung) → nichts davon wird geschrieben, auch nicht das Löschen
     const kaputt = { ...b('D'), kennung: undefined } as unknown as Buchung
@@ -46,7 +46,7 @@ describe('Speicher (IndexedDB)', () => {
 
   it('Bestand ersetzen und Rundreise über SyncDaten', async () => {
     await sichern('buchungen', [b('ALT')])
-    const neu = { buchungen: [b('N1'), b('N2')], auftraege: [], vorlagen: [], kategorien: [], konten: [] }
+    const neu = { buchungen: [b('N1'), b('N2')], auftraege: [], vorlagen: [], kategorien: [], konten: [], wertpapiere: [], bewertungen: [] }
     await bestandErsetzen(alsBestand(alsSyncDaten(neu)))
     expect((await bestandLaden()).buchungen.map((x) => x.kennung).sort()).toEqual(['N1', 'N2'])
   })

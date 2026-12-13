@@ -25,7 +25,7 @@ export function WertpapierFormular({ depot, papier, schliessen, angelegt, geloes
   geloescht?: () => void
 }) {
   const { bestand, ausfuehren, wertpapiereSetzen } = useDaten()
-  const alle = bestand.wertpapiere ?? []
+  const alle = bestand.wertpapiere
   const heute = tagesAnfang(Date.now())
 
   const [name, setName] = useState(papier?.name ?? '')

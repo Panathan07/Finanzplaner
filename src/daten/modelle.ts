@@ -212,26 +212,31 @@ export function neueKennung(): string {
   return crypto.randomUUID().toUpperCase()
 }
 
-/** Alles, was die App an Daten hat */
+/** Alles, was die App an Daten hat (welche Arten es gibt, beschreibt das Register in `arten.ts`) */
 export interface Bestand {
   buchungen: Buchung[]
   auftraege: Dauerauftrag[]
   vorlagen: Vorlage[]
   kategorien: Kategorie[]
-  /** Girokonto, Tagesgeld, Bargeld … (leer, solange keins angelegt ist) */
+  /** Girokonto, Tagesgeld, Bargeld, Depots (leer, solange keins angelegt ist) */
   konten: Konto[]
-  /** Depot: Wertpapiere und bekannte Werte (fehlen in älteren Sicherungen) */
-  wertpapiere?: Wertpapier[]
-  bewertungen?: Bewertung[]
+  /** Depot: Wertpapiere und bekannte Werte */
+  wertpapiere: Wertpapier[]
+  bewertungen: Bewertung[]
 }
+
+export type EintragArten = 'buchungen' | 'auftraege' | 'vorlagen' | 'konten' | 'wertpapiere' | 'bewertungen'
 
 /**
  * Änderungssatz: alles, was eine Aktion am Bestand ändert – wird in EINER Speicher-Transaktion geschrieben.
- * Buchungen, Daueraufträge und Vorlagen einzeln (sichern = anlegen/ersetzen), die übrigen Listen als Ganzes.
+ * Reihenfolge beim Anwenden: erst ganze Listen ersetzen (`kategorien`, `konten` …), dann `loeschen`, dann `sichern`.
  */
 export interface Aenderung {
-  sichern?: { buchungen?: Buchung[]; auftraege?: Dauerauftrag[]; vorlagen?: Vorlage[] }
-  loeschen?: { buchungen?: string[]; auftraege?: string[]; vorlagen?: string[] }
+  /** Einträge anlegen oder ersetzen */
+  sichern?: { [A in EintragArten]?: Bestand[A] }
+  /** Einträge löschen (Kennungen) */
+  loeschen?: { [A in EintragArten]?: string[] }
+  /** Ganze Liste ersetzen */
   kategorien?: Kategorie[]
   konten?: Konto[]
   wertpapiere?: Wertpapier[]

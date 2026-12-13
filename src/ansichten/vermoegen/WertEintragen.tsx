@@ -38,7 +38,7 @@ export function WertEintragen({ depot, nur, schliessen }: { depot: Konto; nur?: 
 
   function speichern() {
     if (ungueltig) return
-    let liste: Bewertung[] = [...(bestand.bewertungen ?? [])]
+    let liste: Bewertung[] = [...bestand.bewertungen]
     for (const z of fertig) {
       liste = bewertungSetzen(liste, { wertpapier: z.w.kennung, datum, wert: z.wert!, stueck: z.st, kurs: null, quelle: 'hand' })
     }

@@ -50,7 +50,7 @@ export function JahresAnsicht() {
       if (j) { z.verkaeufe += j.verkaeufe; z.gewinn += j.gewinn }
     }
     // Dividenden aller Wertpapiere (auch ohne Depot-Zuordnung des Kontos)
-    z.dividenden = dividenden(bestand.buchungen, new Set((bestand.wertpapiere ?? []).map((w) => w.kennung)),
+    z.dividenden = dividenden(bestand.buchungen, new Set(bestand.wertpapiere.map((w) => w.kennung)),
       new Date(jahr, 0, 1).getTime(), new Date(jahr + 1, 0, 1).getTime() - 1)
     return z
   }, [bestand, jahr, depots])

@@ -5,7 +5,7 @@ import { altdateiUebernehmen, planerAusfuehren } from './aktionen'
 import { bestandErsetzen, bestandLaden, schliessen, sichern } from './speicher'
 
 afterEach(async () => {
-  await bestandErsetzen({ buchungen: [], auftraege: [], vorlagen: [], kategorien: [], konten: [] })
+  await bestandErsetzen({ buchungen: [], auftraege: [], vorlagen: [], kategorien: [], konten: [], wertpapiere: [], bewertungen: [] })
   await schliessen()
 })
 

@@ -62,7 +62,7 @@ export function KontoFormular({ konto, art: startArt, schliessen, angelegt }: {
   const ungueltig = (standText !== '' && stand === null) || (zins !== '' && zinssatz === null) || (zielAn && zielBetrag === null)
   const benutzt = konto ? bestand.buchungen.some((b) => kontoVon(b) === konto.kennung || (istUmbuchung(b) && b.gegenkonto === konto.kennung))
     || bestand.auftraege.some((a) => kontoVon(a) === konto.kennung || a.gegenkonto === konto.kennung)
-    || (bestand.wertpapiere ?? []).some((w) => w.depot === konto.kennung) : false
+    || bestand.wertpapiere.some((w) => w.depot === konto.kennung) : false
 
   function speichern() {
     if (ungueltig) return

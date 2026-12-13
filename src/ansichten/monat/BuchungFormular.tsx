@@ -89,7 +89,7 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
     : artVon(konto, bestand.konten) === 'depot' ? konto : null
   const verkauf = depot !== null && depot === konto
   const dividende = !umbuchung && typ === 'Einnahme' && kategorie === 'Zinsen & Dividenden'
-  const papiere = (bestand.wertpapiere ?? []).filter((w) =>
+  const papiere = bestand.wertpapiere.filter((w) =>
     (depot ? w.depot === depot : dividende) && (!w.archiviert || w.kennung === wertpapier))
   const papier = papiere.some((w) => w.kennung === wertpapier) ? wertpapier : null
   const stueck = depot && papier && stueckFeld.trim() !== '' ? stueckAusText(stueckFeld) : null

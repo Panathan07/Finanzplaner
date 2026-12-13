@@ -17,7 +17,8 @@ import { alsBestand, alsSyncDaten } from '../daten/bestand'
 import { planerAusfuehren } from '../daten/aktionen'
 import { sichern } from '../daten/sicherung'
 import * as speicher from '../daten/speicher'
-import { gleich, leererStand, zusammenfuehren, type SyncDaten } from './abgleich'
+import { EINTRAG_ARTEN } from '../daten/arten'
+import { datenAuffuellen, fuerDatei, gleich, leererStand, SchemaFehler, zusammenfuehren, type SyncDaten } from './abgleich'
 import { dateiLesen, dateiSchreiben, GithubFehler, type Konto } from './github'
 import { entschluesseln, KryptoFehler, verschluesseln } from './krypto'
 
@@ -61,6 +62,11 @@ function setzen(teil: Partial<SyncStatus>) {
   for (const z of zuhoerer) z()
 }
 
+/** Aktueller Stand (ohne React) */
+export function syncStatus(): SyncStatus {
+  return status
+}
+
 export function useSyncStatus(): SyncStatus {
   return useSyncExternalStore(
     (z) => {
@@ -98,7 +104,7 @@ export async function statusLaden(): Promise<void> {
 export async function einschalten(konto: SyncKonto): Promise<void> {
   // Erst prüfen, ob die Passphrase zur vorhandenen Datei passt – bevor etwas gespeichert wird
   const datei = await dateiLesen(konto)
-  if (datei) await entschluesseln(datei.text, konto.passphrase)
+  if (datei) datenAuffuellen((await entschluesseln<unknown>(datei.text, konto.passphrase)).wert)   // auch: neuere Version?
   await speicher.wertSetzen(S.konto, konto)
   await speicher.wertLoeschen(S.basis)
   await speicher.wertSetzen(S.offen, true)
@@ -184,14 +190,15 @@ async function einmalAbgleichen(): Promise<void> {
 }
 
 function fehlerText(e: unknown): string {
-  if (e instanceof GithubFehler || e instanceof KryptoFehler) return e.message
+  if (e instanceof GithubFehler || e instanceof KryptoFehler || e instanceof SchemaFehler) return e.message
   if (e instanceof Error) return e.message
   return 'Unbekannter Fehler beim Abgleich.'
 }
 
 /** Ein Durchlauf; `null` bei Schreibkonflikt (dann neuer Versuch) */
 async function versuchen(konto: SyncKonto): Promise<{ lokalGeaendert: boolean; neu: number } | null> {
-  const basis = (await speicher.wert<SyncDaten>(S.basis)) ?? null
+  const gespeicherteBasis = await speicher.wert<unknown>(S.basis)
+  const basis = gespeicherteBasis ? datenAuffuellen(gespeicherteBasis) : null
   const lokalBestand = await speicher.bestandLaden()
   const lokal = alsSyncDaten(lokalBestand)
 
@@ -199,8 +206,8 @@ async function versuchen(konto: SyncKonto): Promise<{ lokalGeaendert: boolean; n
   let entfernt = leererStand()
   let salz: string | undefined
   if (datei) {
-    const e = await entschluesseln<SyncDaten>(datei.text, konto.passphrase)
-    entfernt = { ...leererStand(), ...e.wert }
+    const e = await entschluesseln<unknown>(datei.text, konto.passphrase)
+    entfernt = datenAuffuellen(e.wert)   // neuere App-Version → SchemaFehler, nichts wird überschrieben
     salz = e.salz
   }
 
@@ -208,7 +215,7 @@ async function versuchen(konto: SyncKonto): Promise<{ lokalGeaendert: boolean; n
 
   if (!datei || !gleich(zusammen, entfernt)) {
     try {
-      await dateiSchreiben(konto, await verschluesseln(zusammen, konto.passphrase, salz), datei?.sha ?? null)
+      await dateiSchreiben(konto, await verschluesseln(fuerDatei(zusammen), konto.passphrase, salz), datei?.sha ?? null)
     } catch (e) {
       if (e instanceof GithubFehler && e.art === 'konflikt') return null
       throw e
@@ -232,9 +239,9 @@ async function versuchen(konto: SyncKonto): Promise<{ lokalGeaendert: boolean; n
 
 function unterschiede(alt: SyncDaten, neu: SyncDaten): number {
   let n = 0
-  for (const art of ['buchungen', 'auftraege', 'vorlagen', 'konten', 'wertpapiere', 'bewertungen'] as const) {
-    const a = (alt[art] ?? {}) as Record<string, unknown>
-    const b = (neu[art] ?? {}) as Record<string, unknown>
+  for (const art of EINTRAG_ARTEN) {
+    const a = alt[art] as Record<string, unknown>
+    const b = neu[art] as Record<string, unknown>
     for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (!gleich(a[k], b[k])) n++
   }
   if (!gleich(alt.kategorien, neu.kategorien)) n++

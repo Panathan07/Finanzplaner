@@ -11,7 +11,7 @@ const buchung: Buchung = {
 
 describe('buchungSichern', () => {
   it('ohne Wiederholung: nur die Buchung', () => {
-    expect(buchungSichern({}, buchung)).toEqual({ sichern: { buchungen: [buchung] } })
+    expect(buchungSichern({ bewertungen: [] }, buchung)).toEqual({ sichern: { buchungen: [buchung] } })
   })
 
   it('mit Wiederholung: Auftrag, erste Buchung und Termine bis heute zusammen', () => {
@@ -20,7 +20,7 @@ describe('buchungSichern', () => {
       start: tag(2026, 2, 1), intervall: 1, einheit: 'monate', endeArt: 'nie', ende: 0, anzahl: 0,
       pausiert: false, gebuchtBis: tag(2026, 2, 1), erstelltAm: 0,
     }
-    const r = buchungSichern({}, buchung, a, tag(2026, 4, 10))
+    const r = buchungSichern({ bewertungen: [] }, buchung, a, tag(2026, 4, 10))
     const [erste, ...weitere] = r.sichern!.buchungen!
     expect(erste).toEqual({ ...buchung, dauerauftragID: 'A1', wiederkehrend: false })
     expect(weitere.map((b) => b.datum)).toEqual([tag(2026, 3, 1), tag(2026, 4, 1)])

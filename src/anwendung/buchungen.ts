@@ -17,7 +17,7 @@ export function buchungSichern(
 ): Aenderung {
   if (!auftrag) return { sichern: { buchungen: [buchung] } }
   const erster: Buchung = { ...buchung, dauerauftragID: auftrag.kennung, wiederkehrend: false }
-  const faellig = faelligeBuchungen([auftrag], jetzt, bestand.bewertungen ?? [])
+  const faellig = faelligeBuchungen([auftrag], jetzt, bestand.bewertungen)
   return {
     sichern: {
       auftraege: [faellig.auftraege[0] ?? auftrag],

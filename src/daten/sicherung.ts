@@ -10,12 +10,13 @@
  * - Als Datei sichern / aus Datei wiederherstellen (JSON).
  */
 import { gleich, zusammenfuehren } from '../sync/abgleich'
+import { ALLE_ARTEN, bestandAuffuellen, kennungVon, SPAETER_DAZU } from './arten'
 import { alsBestand, alsSyncDaten } from './bestand'
 import { aenderungen } from './ereignisse'
-import { bestandErsetzen, bestandLaden, wert, wertLoeschen, wertSetzen, type Bestand } from './speicher'
+import { bestandErsetzen, bestandLaden, UMSTELLUNG_SICHERUNG, wert, wertLoeschen, wertSetzen, type Bestand } from './speicher'
 import type { Zeitpunkt } from './modelle'
 
-export type SicherungsGrund = 'automatisch' | 'manuell' | 'abgleich' | 'import' | 'wiederherstellen' | 'notfall'
+export type SicherungsGrund = 'automatisch' | 'manuell' | 'abgleich' | 'import' | 'wiederherstellen' | 'notfall' | 'umstellung'
 
 /** Kurzinfo einer Sicherung (die Daten selbst liegen getrennt) */
 export interface SicherungInfo {
@@ -35,12 +36,19 @@ export const GRUND_TEXT: Record<SicherungsGrund, string> = {
   import: 'Vor Import',
   wiederherstellen: 'Vor Wiederherstellen',
   notfall: 'Abgleich fehlgeschlagen',
+  umstellung: 'Vor Speicher-Umstellung',
 }
 
 const INDEX = 'sicherung.index'
 const DATEN = (id: string) => `sicherung.daten.${id}`
-/** Frühere einzelne Notfall-Sicherung – wird beim ersten Lesen übernommen */
-const ALT = 'notfall.sicherung'
+/**
+ * Einzelne Sicherungen, die außerhalb dieses Moduls abgelegt werden (`{ datum, bestand }`) –
+ * beim ersten Lesen übernommen: frühere Notfall-Sicherung und die Kopie vor der Speicher-Umstellung.
+ */
+const UEBERNEHMEN: { schluessel: string; grund: SicherungsGrund }[] = [
+  { schluessel: 'notfall.sicherung', grund: 'notfall' },
+  { schluessel: UMSTELLUNG_SICHERUNG, grund: 'umstellung' },
+]
 
 const TAG = 86_400_000
 
@@ -63,17 +71,15 @@ function sortiert<T>(liste: T[], schluessel: (e: T) => string): T[] {
 
 /** Gleicher Inhalt → gleiche Prüfsumme (unabhängig von der Reihenfolge) */
 export function pruefsumme(b: Bestand): string {
-  const text = JSON.stringify([
-    sortiert(b.buchungen, (e) => e.kennung),
-    sortiert(b.auftraege, (e) => e.kennung),
-    sortiert(b.vorlagen, (e) => e.kennung),
-    b.kategorien,
-    // Konten nur, wenn es welche gibt – so bleiben Prüfsummen älterer Sicherungen vergleichbar
-    ...((b.konten ?? []).length > 0 ? [sortiert(b.konten, (e) => e.kennung)] : []),
-    // Depot ebenso nur, wenn es Einträge gibt
-    ...((b.wertpapiere ?? []).length + (b.bewertungen ?? []).length > 0
-      ? [sortiert(b.wertpapiere ?? [], (e) => e.kennung), sortiert(b.bewertungen ?? [], (e) => e.kennung)] : []),
-  ])
+  const teile: unknown[] = []
+  for (const art of ALLE_ARTEN) {
+    const liste = (b[art] ?? []) as unknown[]
+    // Später dazugekommene Arten nur, wenn es Einträge gibt – so bleiben Prüfsummen älterer Sicherungen vergleichbar
+    if (SPAETER_DAZU.has(art) && liste.length === 0) continue
+    // Kategorien mit Reihenfolge, alle anderen sortiert (Reihenfolge egal)
+    teile.push(art === 'kategorien' ? liste : sortiert(liste, (e) => kennungVon(art, e)))
+  }
+  const text = JSON.stringify(teile)
   // FNV-1a, zweimal mit verschiedenem Start → 64 Bit
   let h1 = 0x811c9dc5, h2 = 0x01000193 ^ text.length
   for (let i = 0; i < text.length; i++) {
@@ -123,14 +129,15 @@ export function ausduennen(liste: SicherungInfo[], jetzt: Zeitpunkt): SicherungI
 
 async function indexLesen(): Promise<SicherungInfo[]> {
   let liste = (await wert<SicherungInfo[]>(INDEX)) ?? []
-  // Alte Notfall-Sicherung übernehmen
-  const alt = await wert<{ datum: Zeitpunkt; bestand: Bestand }>(ALT)
-  if (alt?.bestand) {
-    const info = infoFuer(alt.bestand, 'notfall', alt.datum)
-    await wertSetzen(DATEN(info.id), alt.bestand)
+  for (const { schluessel, grund } of UEBERNEHMEN) {
+    const alt = await wert<{ datum: Zeitpunkt; bestand: Partial<Bestand> }>(schluessel)
+    if (!alt?.bestand) continue
+    const bestand = bestandAuffuellen(alt.bestand)
+    const info = infoFuer(bestand, grund, alt.datum)
+    await wertSetzen(DATEN(info.id), bestand)
     liste = [...liste, info]
     await wertSetzen(INDEX, liste)
-    await wertLoeschen(ALT)
+    await wertLoeschen(schluessel)
   }
   return liste.sort((a, b) => b.datum - a.datum)
 }
@@ -142,8 +149,8 @@ export function sicherungenLesen(): Promise<SicherungInfo[]> {
 
 /** Die Daten einer Sicherung (null, wenn es sie nicht mehr gibt) */
 export async function sicherungLaden(id: string): Promise<Bestand | null> {
-  const b = await wert<Bestand>(DATEN(id))
-  return b && Array.isArray(b.buchungen) ? { ...b, konten: b.konten ?? [], wertpapiere: b.wertpapiere ?? [], bewertungen: b.bewertungen ?? [] } : null
+  const b = await wert<Partial<Bestand>>(DATEN(id))
+  return b && Array.isArray(b.buchungen) ? bestandAuffuellen(b) : null
 }
 
 // MARK: Anlegen
@@ -200,7 +207,9 @@ export function automatischSichern(jetzt: Zeitpunkt = Date.now()): Promise<Siche
 /** Wie viele Einträge sind neu, anders oder weggefallen? */
 function aenderungenZaehlen(vorher: Bestand, nachher: Bestand): number {
   let anzahl = 0
-  const zaehlen = <T>(alt: T[], neu: T[], kennung: (e: T) => string) => {
+  for (const art of ALLE_ARTEN) {
+    const kennung = (e: unknown) => kennungVon(art, e)
+    const alt = vorher[art] as unknown[], neu = nachher[art] as unknown[]
     const altNach = new Map(alt.map((e) => [kennung(e), e]))
     const neuNach = new Set(neu.map(kennung))
     for (const e of neu) {
@@ -209,13 +218,6 @@ function aenderungenZaehlen(vorher: Bestand, nachher: Bestand): number {
     }
     for (const k of altNach.keys()) if (!neuNach.has(k)) anzahl++
   }
-  zaehlen(vorher.buchungen, nachher.buchungen, (e) => e.kennung)
-  zaehlen(vorher.auftraege, nachher.auftraege, (e) => e.kennung)
-  zaehlen(vorher.vorlagen, nachher.vorlagen, (e) => e.kennung)
-  zaehlen(vorher.kategorien, nachher.kategorien, (e) => e.id)
-  zaehlen(vorher.konten ?? [], nachher.konten ?? [], (e) => e.kennung)
-  zaehlen(vorher.wertpapiere ?? [], nachher.wertpapiere ?? [], (e) => e.kennung)
-  zaehlen(vorher.bewertungen ?? [], nachher.bewertungen ?? [], (e) => e.kennung)
   return anzahl
 }
 
@@ -261,9 +263,11 @@ export async function wiederherstellen(
 // MARK: Datei
 
 const FORMAT = 'finanzplaner-sicherung'
+/** Version der Sicherungsdatei – bei Änderungen, die ältere Apps nicht lesen könnten, erhöhen */
+const DATEI_VERSION = 1
 
 export function dateiInhalt(b: Bestand, datum: Zeitpunkt = Date.now()): string {
-  return JSON.stringify({ format: FORMAT, version: 1, datum, bestand: b })
+  return JSON.stringify({ format: FORMAT, version: DATEI_VERSION, datum, bestand: b })
 }
 
 export function dateiNameFuer(datum: Zeitpunkt = Date.now()): string {
@@ -276,21 +280,13 @@ export function dateiNameFuer(datum: Zeitpunkt = Date.now()): string {
 export function dateiLesen(text: string): { datum: Zeitpunkt | null; bestand: Bestand } {
   let d: unknown
   try { d = JSON.parse(text) } catch { throw new Error('Die Datei ist keine Sicherung (kein gültiges JSON).') }
-  const o = d as { datum?: unknown; bestand?: Partial<Bestand> }
+  const o = d as { datum?: unknown; version?: unknown; bestand?: Partial<Bestand> }
   const b = o?.bestand
   if (!b || !Array.isArray(b.buchungen)) throw new Error('Die Datei ist keine Finanzplaner-Sicherung.')
-  return {
-    datum: typeof o.datum === 'number' ? o.datum : null,
-    bestand: {
-      buchungen: b.buchungen,
-      auftraege: Array.isArray(b.auftraege) ? b.auftraege : [],
-      vorlagen: Array.isArray(b.vorlagen) ? b.vorlagen : [],
-      kategorien: Array.isArray(b.kategorien) ? b.kategorien : [],
-      konten: Array.isArray(b.konten) ? b.konten : [],
-      wertpapiere: Array.isArray(b.wertpapiere) ? b.wertpapiere : [],
-      bewertungen: Array.isArray(b.bewertungen) ? b.bewertungen : [],
-    },
+  if (typeof o.version === 'number' && o.version > DATEI_VERSION) {
+    throw new Error('Die Sicherung stammt von einer neueren Version der App. Bitte die Seite neu laden.')
   }
+  return { datum: typeof o.datum === 'number' ? o.datum : null, bestand: bestandAuffuellen(b) }
 }
 
 // MARK: Zeitplan
