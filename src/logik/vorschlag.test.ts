@@ -326,3 +326,26 @@ describe('abgelehnte Vorschläge', () => {
     expect(v('Netflix', 'Ausgabe', new Set(['Abos']))).toEqual(vorhanden('Abos'))
   })
 })
+
+describe('Stichwortsuche (schnell) = Durchlauf mit passt', () => {
+  it('findet für viele Texte genau dieselben Stichwörter', async () => {
+    const { passendeStichwoerter } = await import('./vorschlag/vorschlagen')
+    const { THEMEN, passt } = await import('./vorschlag/themen')
+    const { normalisiert, woerterVon } = await import('./vorschlag/hilfen')
+    for (const typ of ['Ausgabe', 'Einnahme'] as const) {
+      const liste = THEMEN.filter((th) => th.typ === typ).flatMap((th) => th.stichwoerter)
+      const texte = new Set<string>()
+      for (const s of liste) {
+        texte.add(s); texte.add(`x${s}`); texte.add(`${s}hausen`); texte.add(`bio${s}markt`); texte.add(`kauf ${s} berlin`)
+        texte.add(s.slice(0, 4)); texte.add(s.slice(1)); texte.add(`${s.slice(0, 5)} ${s.slice(5)}`)
+      }
+      texte.add('Überweisung Miete Dezember 2026 Wohnung Straße'); texte.add('Kartenzahlung Bäckerei Müller Café & Co')
+      for (const roh of texte) {
+        const text = normalisiert(roh)
+        const woerter = woerterVon(text)
+        const erwartet = liste.flatMap((s, i) => (passt(s, woerter, text) ? [i] : []))
+        expect(passendeStichwoerter(typ, woerter, text), roh).toEqual(erwartet)
+      }
+    }
+  })
+})

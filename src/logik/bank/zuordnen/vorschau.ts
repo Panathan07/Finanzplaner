@@ -11,7 +11,7 @@ import type { BankDatei } from '../sparkasse'
 import {
   bankStandardErgaenzen, type BankVorschau, type Bestand, type KontoKontext, NUR_GIRO, type Posten, TAG,
 } from './typen'
-import { datumKurz, euroKurz, fenster, kategorieFuer, passtZumAuftrag } from './kategorie'
+import { datumKurz, euroKurz, fenster, kategorieFuer, namenJeAuftrag, passtZumAuftrag } from './kategorie'
 import { alsNormal, alsUmbuchung, namenGelernt, umbuchungenGelernt, umbuchungErkennen } from './umbuchung'
 
 export function bankVorschau(datei: BankDatei, bestand: Bestand, jetzt: Zeitpunkt = Date.now(), ctx: KontoKontext = NUR_GIRO): BankVorschau {
@@ -29,6 +29,10 @@ export function bankVorschau(datei: BankDatei, bestand: Bestand, jetzt: Zeitpunk
     }
   }
   const ausAuftraegen = bestand.buchungen.filter((b) => b.dauerauftragID !== null)
+  // Suche nur in den Tagen um den Umsatz (statt über alle Buchungen) – gleiche Reihenfolge wie in der Liste
+  const auftragsNamen = namenJeAuftrag(bestand.buchungen)
+  const auftragsBuchungenUm = tagIndex(ausAuftraegen)
+  const buchungenUm = tagIndex(bestand.buchungen)
   /** schon einem Umsatz zugeordnet – je Konto, denn eine Umbuchung erscheint in beiden Kontoauszügen */
   const vergeben = new Set<string>()
   const genutzt = new Set<string>()
@@ -75,9 +79,11 @@ export function bankVorschau(datei: BankDatei, bestand: Bestand, jetzt: Zeitpunk
       //    oder bis zu einem halben Monat, wenn Name oder Kategorie zum Auftrag passen (Abbuchung ein paar Tage später)
       const abstand = (b: Buchung) => Math.abs(tagesAnfang(b.datum) - buchung.datum)
       const naheGenug = (b: Buchung) => abstand(b) <= 5 * TAG
-        || (abstand(b) <= fenster(auftraegeNach.get(b.dauerauftragID!)) && passtZumAuftrag(b, buchung, bestand.buchungen))
+        || (abstand(b) <= fenster(auftraegeNach.get(b.dauerauftragID!)) && passtZumAuftrag(b, buchung, auftragsNamen))
       const naechster = (liste: Buchung[]) => liste.sort((x, y) => abstand(x) - abstand(y))[0]
-      const treffer = naechster(ausAuftraegen.filter((b) => frei(b) && w(b) === u.betrag && naheGenug(b)))
+      // Fenster höchstens 15 Tage (siehe `fenster`) – 16 Kalendertage decken das auch über Zeitumstellungen ab
+      const inDerNaehe = auftragsBuchungenUm(buchung.datum, 16)
+      const treffer = naechster(inDerNaehe.filter((b) => frei(b) && w(b) === u.betrag && naheGenug(b)))
       if (treffer) {
         belegen(treffer)
         const name = auftragName.get(treffer.dauerauftragID!) ?? anzeigeTitel(treffer)
@@ -85,9 +91,9 @@ export function bankVorschau(datei: BankDatei, bestand: Bestand, jetzt: Zeitpunk
       }
 
       // 3. Passt zu einem Dauerauftrag, nur der Betrag ist anders (Preiserhöhung, neue Miete …) – gleiches Zeitfenster
-      const anders = naechster(ausAuftraegen.filter((b) => frei(b) && Math.sign(w(b)) === Math.sign(u.betrag) && w(b) !== u.betrag
+      const anders = naechster(inDerNaehe.filter((b) => frei(b) && Math.sign(w(b)) === Math.sign(u.betrag) && w(b) !== u.betrag
         && abstand(b) <= Math.max(5 * TAG, fenster(auftraegeNach.get(b.dauerauftragID!)))
-        && passtZumAuftrag(b, buchung, bestand.buchungen)))
+        && passtZumAuftrag(b, buchung, auftragsNamen)))
       const auftrag = anders && bestand.auftraege.find((a) => a.kennung === anders.dauerauftragID)
       if (anders && auftrag) {
         belegen(anders)
@@ -100,7 +106,7 @@ export function bankVorschau(datei: BankDatei, bestand: Bestand, jetzt: Zeitpunk
 
       // 4. Gleiche Wirkung am selben oder nächsten Tag, aber anderer Name – vielleicht von Hand eingetragen.
       //    Eine schon eingetragene Umbuchung (z. B. vom anderen Konto) darf bis zu 3 Tage abweichen.
-      const aehnlich = bestand.buchungen.find((b) => frei(b) && w(b) === u.betrag
+      const aehnlich = buchungenUm(buchung.datum, 4).find((b) => frei(b) && w(b) === u.betrag
         && abstand(b) <= (istUmbuchung(b) ? 3 * TAG : TAG))
       if (aehnlich) {
         belegen(aehnlich)
@@ -149,6 +155,29 @@ export function bankVorschau(datei: BankDatei, bestand: Bestand, jetzt: Zeitpunk
     auftraege: bestand.auftraege,
     auftragsBuchungen: ausAuftraegen.filter((b) => !genutzt.has(b.kennung)),
     konten: ctx.konten,
+  }
+}
+
+/**
+ * Buchungen nach Kalendertag: liefert die Buchungen ±`tage` Tage um einen Zeitpunkt – in der Reihenfolge der Liste,
+ * damit die Suche dieselben Treffer findet wie ein Durchlauf über alle.
+ */
+function tagIndex(liste: readonly Buchung[]): (um: Zeitpunkt, tage: number) => Buchung[] {
+  const nachTag = new Map<number, number[]>()
+  liste.forEach((b, i) => {
+    const t = tagesAnfang(b.datum)
+    const pos = nachTag.get(t)
+    if (pos) pos.push(i)
+    else nachTag.set(t, [i])
+  })
+  return (um, tage) => {
+    const d = new Date(um)
+    const pos: number[] = []
+    for (let k = -tage; k <= tage; k++) {
+      const p = nachTag.get(new Date(d.getFullYear(), d.getMonth(), d.getDate() + k).getTime())
+      if (p) pos.push(...p)
+    }
+    return pos.sort((a, b) => a - b).map((i) => liste[i])
   }
 }
 

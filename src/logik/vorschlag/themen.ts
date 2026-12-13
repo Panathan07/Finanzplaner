@@ -3,9 +3,32 @@ import { type BuchungsTyp } from '../../daten/modelle'
 import { laenge, normalisiert } from './hilfen'
 
 /** Passt ein Stichwort zur Bezeichnung? Kurze Stichwörter (z. B. „dm“) nur als ganzes Wort. */
+/**
+ * Alle Zeichenfolgen, unter denen ein einzelnes Stichwort zu den Wörtern passen kann (wie in `passt`):
+ * die Wörter selbst, ihre Anfänge ab 4 und ihre Teilstücke ab 8 Zeichen.
+ */
+export function stichwortSchluessel(woerter: readonly string[]): Set<string> {
+  const schluessel = new Set<string>()
+  for (const w of woerter) {
+    schluessel.add(w)
+    const z = Array.from(w)
+    for (let i = 4; i < z.length; i++) schluessel.add(z.slice(0, i).join(''))
+    for (let von = 1; von + 8 <= z.length; von++) for (let bis = von + 8; bis <= z.length; bis++) schluessel.add(z.slice(von, bis).join(''))
+  }
+  return schluessel
+}
+
+/** Länge der Stichwörter einmal merken – `passt` läuft beim Import für jeden Umsatz über alle Stichwörter */
+const laengen = new Map<string, number>()
+function stichwortLaenge(s: string): number {
+  let n = laengen.get(s)
+  if (n === undefined) laengen.set(s, (n = laenge(s)))
+  return n
+}
+
 export function passt(s: string, woerter: string[], text: string): boolean {
   if (s.includes(' ')) return (' ' + text + ' ').includes(' ' + s + ' ') || text.startsWith(s + ' ') || text === s
-  const n = laenge(s)
+  const n = stichwortLaenge(s)
   return woerter.some(
     (w) =>
       w === s ||

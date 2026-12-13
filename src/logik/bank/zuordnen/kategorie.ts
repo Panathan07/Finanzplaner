@@ -76,18 +76,29 @@ export const euroKurz = (c: Cent) => `${(c / 100).toLocaleString('de-DE', { mini
 /** Wörter ab 3 Buchstaben (normalisiert) */
 const woerter = (t: string) => new Set(normalisiert(t).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3))
 
+/** Dauerauftrag → Bezeichnungen (normalisiert) seiner Buchungen – einmal je Import statt bei jedem Vergleich */
+export function namenJeAuftrag(buchungen: readonly Buchung[]): Map<string, Set<string>> {
+  const m = new Map<string, Set<string>>()
+  for (const b of buchungen) {
+    if (b.dauerauftragID === null) continue
+    const s = m.get(b.dauerauftragID) ?? new Set<string>()
+    s.add(normalisiert(b.titel))
+    m.set(b.dauerauftragID, s)
+  }
+  return m
+}
+
 /**
  * Gehört der Bankumsatz (trotz anderem Betrag) zur Buchung des Dauerauftrags? Der Betrag darf
  * höchstens um die Hälfte (oder um bis zu 40 €) abweichen, und Kategorie oder Name müssen passen – oder derselbe Name
- * wurde früher schon diesem Dauerauftrag zugeordnet.
+ * wurde früher schon diesem Dauerauftrag zugeordnet (`namen` aus `namenJeAuftrag`).
  */
-export function passtZumAuftrag(geplant: Buchung, bank: Buchung, alle: readonly Buchung[]): boolean {
+export function passtZumAuftrag(geplant: Buchung, bank: Buchung, namen: ReadonlyMap<string, ReadonlySet<string>>): boolean {
   const verhaeltnis = bank.betrag / Math.max(geplant.betrag, 1)
   const imRahmen = (verhaeltnis >= 0.5 && verhaeltnis <= 2) || Math.abs(bank.betrag - geplant.betrag) <= MAX_ABWEICHUNG
   if (!imRahmen) return false
   if (geplant.kategorie === bank.kategorie && bank.kategorie !== FALLBACK) return true
   const a = woerter(geplant.titel)
   for (const w of woerter(bank.titel)) if (a.has(w)) return true
-  const name = normalisiert(bank.titel)
-  return alle.some((b) => b.dauerauftragID === geplant.dauerauftragID && normalisiert(b.titel) === name)
+  return geplant.dauerauftragID !== null && (namen.get(geplant.dauerauftragID)?.has(normalisiert(bank.titel)) ?? false)
 }

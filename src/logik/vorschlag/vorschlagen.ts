@@ -3,8 +3,38 @@ import { FALLBACK, type BuchungsTyp, type Kategorie } from '../../daten/modelle'
 import { freieFarbe } from '../kategorien'
 import { type Ergebnis, laenge, normalisiert, woerterVon } from './hilfen'
 import { ausVerlauf, type Verlauf } from './verlauf'
-import { FUELLWOERTER, passt, type Thema, themaPasstZu, THEMEN } from './themen'
+import { FUELLWOERTER, passt, stichwortSchluessel, type Thema, themaPasstZu, THEMEN } from './themen'
 import { symbolFuer } from './symbole'
+
+/**
+ * Stichwörter eines Typs, einmal vorbereitet: Liste in der Reihenfolge von THEMEN, einzelne Wörter zum Nachschlagen
+ * (Stichwort → Positionen) und die mit Leerzeichen, die weiter einzeln geprüft werden.
+ */
+interface Stichwoerter { liste: { thema: Thema; s: string; n: number }[]; einzeln: Map<string, number[]>; mehrere: number[] }
+const STICHWOERTER = new Map<BuchungsTyp, Stichwoerter>()
+function stichwoerterFuer(typ: BuchungsTyp): Stichwoerter {
+  let v = STICHWOERTER.get(typ)
+  if (!v) {
+    const liste = THEMEN.filter((th) => th.typ === typ).flatMap((thema) => thema.stichwoerter.map((s) => ({ thema, s, n: laenge(s) })))
+    const einzeln = new Map<string, number[]>()
+    const mehrere: number[] = []
+    liste.forEach(({ s }, i) => {
+      if (s.includes(' ')) mehrere.push(i)
+      else einzeln.set(s, [...(einzeln.get(s) ?? []), i])
+    })
+    STICHWOERTER.set(typ, (v = { liste, einzeln, mehrere }))
+  }
+  return v
+}
+
+/** Positionen aller Stichwörter, die zum Text passen (wie `passt`), aufsteigend */
+export function passendeStichwoerter(typ: BuchungsTyp, woerter: string[], text: string): number[] {
+  const { liste, einzeln, mehrere } = stichwoerterFuer(typ)
+  const treffer: number[] = []
+  for (const k of stichwortSchluessel(woerter)) for (const i of einzeln.get(k) ?? []) treffer.push(i)
+  for (const i of mehrere) if (passt(liste[i].s, woerter, text)) treffer.push(i)
+  return [...new Set(treffer)].sort((a, b) => a - b)
+}
 
 /**
  * Vorschlag für die Bezeichnung – oder null, wenn nichts Passendes erkannt wurde.
@@ -41,14 +71,12 @@ export function vorschlagen(
   // 3. Stichwörter – ein Treffer im ersten Wort zählt am meisten (+100), sonst gewinnt das längste Stichwort
   let bestes: { thema: Thema; punkte: number } | null = null
   const erstes = woerter[0] ?? ''
-  for (const th of THEMEN) {
-    if (th.typ !== typ) continue
-    for (const s of th.stichwoerter) {
-      if (!passt(s, woerter, text)) continue
-      const amAnfang = s.includes(' ') ? text.startsWith(s) : passt(s, [erstes], erstes)
-      const punkte = laenge(s) + (amAnfang ? 100 : 0)
-      if (punkte > (bestes?.punkte ?? 0)) bestes = { thema: th, punkte }
-    }
+  const { liste } = stichwoerterFuer(typ)
+  for (const i of passendeStichwoerter(typ, woerter, text)) {
+    const { thema: th, s, n } = liste[i]
+    const amAnfang = s.includes(' ') ? text.startsWith(s) : passt(s, [erstes], erstes)
+    const punkte = n + (amAnfang ? 100 : 0)
+    if (punkte > (bestes?.punkte ?? 0)) bestes = { thema: th, punkte }
   }
   if (!bestes) {
     // 4. Nichts bekannt → neue Kategorie nach der Bezeichnung benennen

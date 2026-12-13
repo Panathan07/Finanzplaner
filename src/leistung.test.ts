@@ -6,6 +6,9 @@
 import { describe, expect, it } from 'vitest'
 import { leererBestand } from './daten/arten'
 import { unterschied } from './logik/protokoll'
+import { sparkasseLesen } from './logik/bank/sparkasse'
+import { auszuege, bankUebernehmen, bankVorschau } from './logik/bank/zuordnen'
+import { standardKategorien } from './logik/kategorien'
 import type { Bewertung, Buchung, Konto, Wertpapier } from './daten/modelle'
 import { monatsWerte } from './logik/jahresWerte'
 import { depotStand, gespartNachZiel, kontowert, wertFunktion, zurueckJeJahr } from './logik/depot'
@@ -90,5 +93,29 @@ describe.skipIf(!process.env.MESSEN)('Leistung mit 10 Jahren Daten', () => {
     const ms = messen('Protokoll: Unterschied nach Neuladen', () => unterschied(alt, neu, 'Abgleich'))
     expect(unterschied(alt, neu, 'Abgleich')!.arten.buchungen!.geaendert).toBe(1)
     expect(ms).toBeGreaterThan(0)
+  })
+
+  it('misst den Import eines großen Kontoauszugs (3 Jahre, ≈ 3 000 Umsätze)', () => {
+    const d = daten()
+    const bestand = { ...leererBestand(), kategorien: standardKategorien(), buchungen: d.buchungen, konten: d.konten }
+    // Erfundener CSV-CAMT-Export: 3 Umsätze am Tag, 60 verschiedene Gegenseiten
+    const kopf = '"Auftragskonto";"Buchungstag";"Valutadatum";"Buchungstext";"Verwendungszweck";"Glaeubiger ID";"Mandatsreferenz";"Kundenreferenz (End-to-End)";"Sammlerreferenz";"Lastschrift Ursprungsbetrag";"Auslagenersatz Ruecklastschrift";"Beguenstigter/Zahlungspflichtiger";"Kontonummer/IBAN";"BIC (SWIFT-Code)";"Betrag";"Waehrung";"Info";"Kategorie"'
+    const zeilen = [kopf]
+    for (let i = 0; i < 3000; i++) {
+      const t = new Date(JETZT - Math.floor(i / 3) * 86_400_000)
+      const tag = `${String(t.getDate()).padStart(2, '0')}.${String(t.getMonth() + 1).padStart(2, '0')}.${String(t.getFullYear() % 100).padStart(2, '0')}`
+      const wer = `Gegenseite ${i % 60}`
+      const betrag = `-${10 + (i * 7) % 90},${String((i * 13) % 100).padStart(2, '0')}`
+      zeilen.push(['DE00120300000011112222', tag, tag, 'KARTENZAHLUNG', `Zahlung ${i}`, '', '', 'NOTPROVIDED', '', '', '', wer, `DE0050000094000000${String(i % 60).padStart(4, '0')}`, 'TESTDEFFXXX', betrag, 'EUR', 'Umsatz gebucht', ''].map((x) => `"${x}"`).join(';'))
+    }
+    const text = zeilen.join('\r\n')
+    const datei = sparkasseLesen(text, JETZT)
+    expect(datei.umsaetze).toHaveLength(3000)
+    const lesen = messen('Import: Datei lesen (3 000 Zeilen)', () => sparkasseLesen(text, JETZT))
+    const vorschau = messen('Import: Vorschau zuordnen (gegen 12 276 Buchungen)', () => bankVorschau(datei, bestand, JETZT))
+    const v = bankVorschau(datei, bestand, JETZT)
+    const ueber = messen('Import: Übernehmen', () => bankUebernehmen(bestand, v, v.posten))
+    messen('Import: Auszüge erkennen', () => auszuege(datei, new Map()))
+    console.log(`${'Import zusammen'.padEnd(44)} ${(lesen + vorschau + ueber).toFixed(1).padStart(8)} ms\n`)
   })
 })

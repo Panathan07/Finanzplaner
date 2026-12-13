@@ -45,6 +45,26 @@ export function verlaufAus(buchungen: readonly Buchung[], jetzt: number = Date.n
   return eintraege
 }
 
+/** Je Verlauf und Typ: Bezeichnungen mit ihrem ersten Wort – einmal vorbereitet statt bei jedem Vorschlag (Import: tausende) */
+interface Vorbereitet { groesse: number; je: Map<string, { t: string; erstes: string; gewichte: Map<string, number> }[]> }
+const vorbereitet = new WeakMap<Verlauf, Vorbereitet>()
+
+function eintraegeFuer(verlauf: Verlauf, praefix: string) {
+  let v = vorbereitet.get(verlauf)
+  if (!v || v.groesse !== verlauf.size) vorbereitet.set(verlauf, (v = { groesse: verlauf.size, je: new Map() }))
+  let liste = v.je.get(praefix)
+  if (!liste) {
+    liste = []
+    for (const [schluessel, gewichte] of verlauf) {
+      if (!schluessel.startsWith(praefix)) continue
+      const t = schluessel.slice(praefix.length)
+      liste.push({ t, erstes: t.split(' ').filter((x) => x !== '')[0] ?? t, gewichte })
+    }
+    v.je.set(praefix, liste)
+  }
+  return liste
+}
+
 export function ausVerlauf(text: string, woerter: string[], typ: BuchungsTyp, verlauf: Verlauf, vorhandene: string[]): string | null {
   const praefix = typ + '|'
   // Höchstes Gewicht; bei Gleichstand der alphabetisch kleinere Name
@@ -67,12 +87,10 @@ export function ausVerlauf(text: string, woerter: string[], typ: BuchungsTyp, ve
   // Ähnliche: eine beginnt mit der anderen („Rew“ → „Rewe“, „Rewe Berlin“ → „Rewe“) oder gleiches erstes Wort
   if (laenge(text) < 3) return null
   const erstes = woerter[0] ?? text
+  const erstesZaehlt = laenge(erstes) >= 3
   const summe = new Map<string, number>()
-  for (const [schluessel, gewichte] of verlauf) {
-    if (!schluessel.startsWith(praefix)) continue
-    const t = schluessel.slice(praefix.length)
-    const tErstes = t.split(' ').filter((x) => x !== '')[0] ?? t
-    const aehnlich = t.startsWith(text) || text.startsWith(t + ' ') || (laenge(erstes) >= 3 && tErstes === erstes)
+  for (const { t, erstes: tErstes, gewichte } of eintraegeFuer(verlauf, praefix)) {
+    const aehnlich = t.startsWith(text) || text.startsWith(t + ' ') || (erstesZaehlt && tErstes === erstes)
     if (!aehnlich) continue
     for (const [k, w] of gewichte) summe.set(k, (summe.get(k) ?? 0) + w)
   }
