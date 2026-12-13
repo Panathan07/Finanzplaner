@@ -113,7 +113,7 @@ function Uebersicht({ konten, oeffnen, formular }: {
       />
 
       {mitStand.length === 0 ? (
-        <Sektion fuss="Danach rechnet die App den Stand aus deinen Buchungen weiter. Tagesgeld und Bargeld legst du mit + an.">
+        <Sektion fuss="Danach rechnet die App den Stand aus deinen Buchungen weiter. Tagesgeld, Bargeld und Depots legst du mit + an.">
           <Leer
             symbol={<Wallet size={40} />}
             titel="Wie viel hast du?"

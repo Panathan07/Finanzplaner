@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { writeFileSync } from 'node:fs'
 import { crc32 } from './zip'
 import { mappe, tabellenDatei, type MappeDaten } from './mappe'
-import type { Buchung, Dauerauftrag } from '../daten/modelle'
+import type { Buchung, Dauerauftrag, Wertpapier } from '../daten/modelle'
 import { neuesKonto } from './konten'
 
 function buchung(tag: string, typ: Buchung['typ'], kategorie: string, titel: string, betrag: number, notiz = ''): Buchung {
@@ -87,6 +87,28 @@ describe('Tabellen-Export', () => {
     expect(jahr2025[1]!.wert).toBe(500)
     expect(jahr2025[2]!.wert).toBeCloseTo(50000 / 250100)
     expect(jahr2025[3]!.wert).toBe(1)
+  })
+
+  it('Blatt „Depot“ und Depotwert im Blatt „Konten“', () => {
+    const giro = { ...neuesKonto('giro', undefined, 0), startSaldo: 500000, startDatum: new Date(2025, 10, 1).getTime() }
+    const depot = { ...neuesKonto('depot', 'S Broker', 1), kennung: 'D' }
+    const w: Wertpapier = { kennung: 'W', depot: 'D', name: 'MSCI World', isin: 'IE00B4L5Y983', wkn: null, art: 'etf', waehrung: 'USD', farbe: '#000', archiviert: false, erstelltAm: 0 }
+    const kauf: Buchung = { ...buchung('2025-12-01', 'Ausgabe', 'Umbuchung', 'Kauf', 100000), gegenkonto: 'D', wertpapier: 'W', stueck: 10_000_000 }
+    const verkauf: Buchung = { ...buchung('2026-01-10', 'Ausgabe', 'Umbuchung', 'Verkauf', 30000), konto: 'D', gegenkonto: 'GIROKONTO', wertpapier: 'W', gewinn: 5000 }
+    const div: Buchung = { ...buchung('2026-01-20', 'Einnahme', 'Zinsen & Dividenden', 'Dividende', 1200), wertpapier: 'W' }
+    const bewertung = { kennung: 'W|x', wertpapier: 'W', datum: new Date(2025, 11, 31).getTime(), wert: 110000, stueck: null, kurs: null, quelle: 'hand' as const }
+    const blaetter = mappe({ ...daten, buchungen: [...daten.buchungen, kauf, verkauf, div], konten: [giro, depot], wertpapiere: [w], bewertungen: [bewertung] }, new Date(2026, 11, 11))
+    expect(blaetter.map((b) => b.name)).toEqual(['2025', '2026', 'Kategorien', 'Konten', 'Depot', 'Daueraufträge'])
+    const k = blaetter[3]
+    // Depot: Ende 2025 ≈ 1.100 € (Bewertung), heute 1.100 − 300 = 800 €
+    expect(k.zeilen[2].map((z) => z?.wert)).toEqual(['S Broker', 'Depot (≈ Wert)', 1100, 800])
+    const jahr2026 = k.zeilen.find((z) => z[0]?.wert === '2026')!
+    expect(jahr2026[4]!.wert).toBe(12)
+    const dep = blaetter[4]
+    expect(dep.zeilen[1].map((z) => z?.wert).slice(0, 9)).toEqual(['S Broker', 'MSCI World', 'ETF', 'IE00B4L5Y983', 1000, 300, 700, 12, 800])
+    expect(dep.zeilen[1][10]!.wert).toBe('')   // Bewertung ohne Stück → Stückzahl unbekannt
+    const jahr = dep.zeilen.find((z) => z[0]?.wert === '2026' && z[1]?.wert === 'S Broker')!
+    expect(jahr.slice(2).map((z) => z?.wert)).toEqual([300, 12, 50])
   })
 
   it('schreibt xlsx und ods', () => {

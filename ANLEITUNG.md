@@ -46,7 +46,7 @@ Das kann man beliebig oft wiederholen, es entstehen keine Duplikate. Einmal auf 
   - Saldo, Ausgaben-Ring und Ausgaben nach Kategorie
   - geplante Daueraufträge mit Prognose
   - Buchungen nach Tagen
-  - „Gespart“: was diesen Monat aufs Tagesgeld ging (abzüglich Entnahmen), mit Sparquote
+  - „Gespart“: was diesen Monat aufs Tagesgeld oder ins Depot ging (abzüglich Entnahmen und Verkäufen), mit Sparquote und – bei mehreren Zielen – kurzer Aufteilung („Tagesgeld 200 € · Depot 150 €“)
   - im laufenden Monat der voraussichtliche Stand des Girokontos am Monatsende
 - **Buchungen bearbeiten:**
   - **+** oder **⌘N** legt eine neue Buchung an, Antippen bearbeitet.
@@ -55,14 +55,20 @@ Das kann man beliebig oft wiederholen, es entstehen keine Duplikate. Einmal auf 
   - **Mehrere löschen:** Auswählen bzw. **⌘⇧A**.
   - **Umbuchung** (sobald es mehr als ein Konto gibt): Geld zwischen eigenen Konten, z. B. Girokonto → Tagesgeld oder Abhebung Girokonto → Bargeld. Umbuchungen zählen weder als Einnahme noch als Ausgabe; aufs Tagesgeld zählen sie als „Gespart“. Bei Einnahmen und Ausgaben lässt sich das Konto wählen (z. B. Zinsen aufs Tagesgeld, Bäcker bar).
 - **Vorlagen** für häufige Buchungen (Menü oben im Monat-Tab).
-- **Jahr:** Einnahmen und Ausgaben pro Monat sowie Jahressummen, Gespart mit Sparquote und die Kontostände am Jahresende mit Zinsen.
+- **Jahr:** Einnahmen und Ausgaben pro Monat sowie Jahressummen, Gespart mit Sparquote und die Kontostände am Jahresende mit Zinsen. Mit Depot zusätzlich „Gespart und angelegt“ (je Tagesgeld bzw. Wertpapier) und „Zurück aus dem Depot“ (Verkäufe, Gewinn laut Abrechnung, Dividenden).
 - **Vermögen:**
   - Gesamtstand aller Konten mit Verlauf der letzten 12 Monate
   - Konten: Girokonto, Tagesgeld und Bargeld (mit **+** anlegen). Einmal den Stand laut Bank (bzw. im Portemonnaie) eintragen – frühere und spätere Stände rechnet die App aus den Buchungen. Buchungen, die am selben Tag schon erfasst sind, gelten als enthalten; später eingetragene kommen dazu.
   - Pro Konto: Stand, Verlauf, „Kontostand prüfen“ (echten Stand eingeben → Abweichung als Buchung eintragen oder nur den Stand übernehmen), Zinsen, Sparziel mit Fortschritt und eine Prognose (12 Monate, 24 Monate, 5 Jahre) aus Sparrate und Zinssatz – nur eine Schätzung, keine Anlageempfehlung.
   - Gespart im Jahr mit Sparquote (Anteil an den Einnahmen; Zinsen zählen nicht als gespart)
   - „Bisherige Buchungen“: Ausgaben einer Kategorie wie „Sparen“ oder „Bargeld“ lassen sich in Umbuchungen aufs Tagesgeld bzw. Bargeld umwandeln (samt Daueraufträgen).
-  - Depots für Aktien und ETFs folgen später.
+  - Depot: siehe unten.
+- **Depot (z. B. S Broker):** zeigt, wohin das Geld für Aktien und ETFs geht und was zurückkommt – **kein Ersatz für den Broker**. Die App kennt keine Kurse und gibt keine Anlageempfehlung.
+  - Anlegen unter Vermögen › **+** › „Depot“, darin die Wertpapiere (Name, Art, optional ISIN mit Prüfung, WKN, Handelswährung; optional der Bestand von vor der App).
+  - Kauf = Umbuchung Girokonto → Depot, Verkauf = Umbuchung Depot → Girokonto; im Formular dazu das Wertpapier und optional Stück und Gewinn/Verlust laut Abrechnung. Dividenden sind Einnahmen in „Zinsen & Dividenden“ mit Wertpapier.
+  - Wert: ab und zu unter „Wert aus dem Broker eintragen“ je Wertpapier den Wert in Euro abschreiben (optional mit Stück). Dazwischen rechnet die App letzter Wert + seitdem eingezahlt und zeigt „≈ … · Stand vom …“. Nach zwei Monaten ohne neuen Wert erinnert sie daran.
+  - Depot-Seite: Wert, eingezahlt, Differenz, Verlauf, Wertpapiere, „Wohin ging das Geld“ (Jahr/insgesamt), „Zurück aus dem Depot“ je Jahr und die letzten Bewegungen. Wertpapier-Seite: Käufe, Verkäufe, Dividenden, Stück, eingetragene Werte (löschbar) und der Einstand nach FIFO – nur wenn bei allen Käufen und Verkäufen die Stückzahl bekannt ist; ein eingetragener Gewinn laut Abrechnung geht vor.
+  - Sparplan: „Sparplan einrichten“ legt einen Dauerauftrag Girokonto → Depot mit Wertpapier an. Die Stückzahl jeder Rate schätzt die App aus dem letzten Wert mit Stückzahl (als „geschätzt“ markiert).
 - **Planung:** Daueraufträge (Miete, Gehalt, Abos …) mit Rhythmus, Ende und Pause. Fällige Termine werden automatisch eingetragen. Beim Bearbeiten lässt sich eine Änderung (Bezeichnung, Betrag, Kategorie, Notiz) auf Wunsch auch auf die schon eingetragenen Buchungen übertragen – z. B. um einen Fehler zu korrigieren; einzeln geänderte Werte bleiben dabei erhalten.
 - **Daten:**
   - CSV-Export (über das Teilen-Menü auch per AirDrop) und CSV-Import mit Vorschau. Die Spalten „Konto“ und „Gegenkonto“ enthalten nur die Kontonamen (leer = Girokonto); beim Import werden sie den vorhandenen Konten zugeordnet.
@@ -73,7 +79,7 @@ Das kann man beliebig oft wiederholen, es entstehen keine Duplikate. Einmal auf 
     - Beträge in Cent (z. B. „-4567“ statt „-45,67“) werden erkannt und umgerechnet.
     - Dividenden und Ausschüttungen heißen nach dem Wertpapier (z. B. „Dividende SAP“, „Ausschüttung iShares Core MSCI World“) und landen unter „Zinsen & Dividenden“; die auszahlende Bank steht in der Notiz.
     - Daueraufträge: Ein Umsatz wird einem Dauerauftrag zugeordnet, wenn er bis zu 5 Tage neben einem Termin liegt – oder bis zu einem halben Monat, wenn Name oder Kategorie passen (z. B. Miete, die erst ein paar Tage nach dem 1. abgebucht wird). Passt ein Umsatz zu einem Dauerauftrag, nur der Betrag ist anders (z. B. Mieterhöhung), ersetzt er den eingetragenen Termin und der Dauerauftrag bekommt den neuen Betrag (abwählbar). Umsätze mit der Kategorie eines Dauerauftrags lassen sich ihm von Hand zuordnen. Für Abos ohne Dauerauftrag kann direkt einer angelegt werden – mit vorgeschlagenem oder eigenem Rhythmus.
-  - Tabelle zum Ansehen: formatierte Excel- (.xlsx) oder LibreOffice-Datei (.ods) mit einem Blatt pro Jahr (Jahresübersicht und die zwölf Monate als Tabellen nebeneinander) sowie Kategorien, Konten (Stände je Jahresende, Gespart, Sparquote, Zinsen) und Daueraufträgen; Umbuchungen stehen grau in den Monaten und zählen nicht als Ausgabe – nur zum Lesen, zum Zurückspielen den CSV-Export nehmen
+  - Tabelle zum Ansehen: formatierte Excel- (.xlsx) oder LibreOffice-Datei (.ods) mit einem Blatt pro Jahr (Jahresübersicht und die zwölf Monate als Tabellen nebeneinander) sowie Kategorien, Konten (Stände je Jahresende – Depots mit ungefährem Wert –, Gespart, Sparquote, Zinsen, Dividenden), Depot (je Wertpapier eingezahlt, Verkäufe, Dividenden, letzter Wert, Stück; je Jahr, was zurückkam) und Daueraufträgen; Umbuchungen stehen grau in den Monaten und zählen nicht als Ausgabe – nur zum Lesen, zum Zurückspielen den CSV-Export nehmen
   - Beispiel & Anleitung
   - **Lokale Sicherung:** Einmal am Tag (nur bei Änderungen) sowie vor Abgleich, Import und Wiederherstellen legt die App eine Kopie aller Daten auf dem Gerät ab. Ältere werden ausgedünnt (pro Tag, Woche, Monat – bis zu einem Jahr). Jede Sicherung lässt sich zurückholen („Fehlendes zurückholen“ oder „Stand von damals übernehmen“) oder als Datei speichern. Wird die App vom Home-Bildschirm gelöscht, sind die lokalen Sicherungen weg – deshalb ab und zu „Als Datei sichern“.
 - **Einstellungen:**

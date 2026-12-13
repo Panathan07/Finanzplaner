@@ -1,12 +1,16 @@
 /**
  * Inhalt der formatierten Tabellen-Datei (Excel / LibreOffice):
- * ein Blatt je Jahr (Übersicht + 12 Monatstabellen nebeneinander) · Kategorien · Konten · Daueraufträge – zum Lesen und Auswerten,
+ * ein Blatt je Jahr (Übersicht + 12 Monatstabellen nebeneinander) · Kategorien · Konten · Depot · Daueraufträge – zum Lesen und Auswerten,
  * nicht zum Zurückspielen. Umbuchungen zwischen eigenen Konten stehen grau in den Monaten, zählen aber nicht als Ausgabe.
  */
 import {
-  anzeigeTitel, istUmbuchung, summe as typSumme, type Buchung, type BuchungsTyp, type Dauerauftrag, type Kategorie, type Konto, type Zeitpunkt,
+  anzeigeTitel, istUmbuchung, summe as typSumme, type Bewertung, type Buchung, type BuchungsTyp, type Dauerauftrag, type Kategorie, type Konto,
+  type Wertpapier, type Zeitpunkt,
 } from '../daten/modelle'
-import { ART_TITEL, ertraege, gespart, istSparkonto, kontoListe, kontostand, sparquote, umbuchungText } from './konten'
+import {
+  ART_NAMEN, dividenden, eingezahlt, kontowert, stueckText, wertpapierWert, zurueckJeJahr, type DepotDaten,
+} from './depot'
+import { ART_TITEL, ertraege, gespart, kontoListe, sparquote, umbuchungText } from './konten'
 import { istBeendet, naechsterTermin, rhythmusText, termin } from './planer'
 import { ODS_TYP, XLSX_TYP, odsDatei, xlsxDatei, type Blatt, type Zelle } from './tabelle'
 
@@ -16,6 +20,8 @@ export interface MappeDaten {
   kategorien: Kategorie[]
   /** fehlt bei älteren Aufrufen */
   konten?: Konto[]
+  wertpapiere?: Wertpapier[]
+  bewertungen?: Bewertung[]
 }
 
 const kopf = (wert: string, rechts = false): Zelle => ({ wert, art: 'kopf', rechts })
@@ -223,9 +229,10 @@ function auftragsBlatt(auftraege: Dauerauftrag[], konten: Konto[]): Blatt {
   }
 }
 
-/** Konten: Stand am Ende jedes Jahres und heute; darunter je Jahr Gespart, Sparquote und Zinsen */
-function kontenBlatt(buchungen: Buchung[], konten: Konto[], jahre: number[], jetzt: Date): Blatt | null {
-  const mitStand = kontoListe(konten).filter((k) => k.startDatum !== null)
+/** Konten: Stand am Ende jedes Jahres und heute (Depots mit ungefährem Wert); darunter je Jahr Gespart, Sparquote, Zinsen, Dividenden */
+function kontenBlatt(buchungen: Buchung[], konten: Konto[], jahre: number[], jetzt: Date, d: DepotDaten): Blatt | null {
+  const kontostand = (k: Konto, b: readonly Buchung[], t: number) => kontowert(k, b, d, t)
+  const mitStand = kontoListe(konten).filter((k) => kontostand(k, buchungen, jetzt.getTime()) !== null)
   const hatUmbuchungen = buchungen.some(istUmbuchung)
   if (mitStand.length === 0 && !hatUmbuchungen) return null
   const heute = jetzt.getTime()
@@ -237,7 +244,7 @@ function kontenBlatt(buchungen: Buchung[], konten: Konto[], jahre: number[], jet
   for (const k of mitStand) {
     const heuteStand = kontostand(k, buchungen, heute) ?? 0
     zeilen.push([
-      text(k.name, { farbe: k.archiviert ? 'grau' : undefined }), text(ART_TITEL[k.art], { farbe: 'grau' }),
+      text(k.name, { farbe: k.archiviert ? 'grau' : undefined }), text(k.art === 'depot' ? 'Depot (≈ Wert)' : ART_TITEL[k.art], { farbe: 'grau' }),
       ...bisJahr.map((j) => euro(kontostand(k, buchungen, ende(j)) ?? 0)),
       euro(heuteStand, { fett: true, farbe: heuteStand < 0 ? 'rot' : undefined }),
     ])
@@ -252,8 +259,10 @@ function kontenBlatt(buchungen: Buchung[], konten: Konto[], jahre: number[], jet
   }
 
   // Gespart je Jahr
-  const sparkonten = konten.filter((k) => istSparkonto(k.art))
-  zeilen.push([], [kopf('Jahr'), kopf('Gespart', true), kopf('Sparquote', true), kopf('Zinsen', true)])
+  const sparkonten = konten.filter((k) => k.art === 'tagesgeld')
+  const papiere = new Set((d.wertpapiere ?? []).map((w) => w.kennung))
+  const mitDepot = papiere.size > 0
+  zeilen.push([], [kopf('Jahr'), kopf('Gespart', true), kopf('Sparquote', true), kopf('Zinsen', true), ...(mitDepot ? [kopf('Dividenden', true)] : [])])
   for (const j of jahre) {
     const imJahr = buchungen.filter((b) => new Date(b.datum).getFullYear() === j)
     const g = gespart(imJahr, konten)
@@ -263,13 +272,56 @@ function kontenBlatt(buchungen: Buchung[], konten: Konto[], jahre: number[], jet
       text(String(j)), euro(g, { farbe: vorzeichenFarbe(g) }),
       quote === null ? text('–', { farbe: 'grau', rechts: true }) : { wert: quote, format: 'prozent' },
       euro(zinsen),
+      ...(mitDepot ? [euro(dividenden(buchungen, papiere, new Date(j, 0, 1).getTime(), ende(j)))] : []),
     ])
   }
-  zeilen.push([text('Gespart = Umbuchungen vom Girokonto oder Bargeld auf Sparkonten minus Entnahmen. Zinsen zählen nicht als gespart.', { farbe: 'grau' })])
+  zeilen.push([text(`Gespart = Umbuchungen vom Girokonto oder Bargeld auf Tagesgeld${mitDepot ? ' und Depots' : ''} minus Entnahmen. Zinsen${mitDepot ? ' und Dividenden' : ''} zählen nicht als gespart.`, { farbe: 'grau' })])
   return {
     name: 'Konten',
     // mindestens 4 Spalten für den Abschnitt „Gespart“
-    breiten: [breite(mitStand.map((k) => k.name), 14, 28), 12, ...bisJahr.map(() => 13), 13, ...(bisJahr.length === 0 ? [13] : [])],
+    breiten: [breite(mitStand.map((k) => k.name), 14, 28), 15, ...bisJahr.map(() => 13), 13, ...(bisJahr.length === 0 ? [13] : []), ...(mitDepot && bisJahr.length <= 1 ? [13] : [])],
+    zeilen,
+    fixiert: 1,
+  }
+}
+
+/** Depot: je Wertpapier eingezahlt, Verkäufe, Dividenden, letzter Wert und Stück; darunter je Jahr, was zurückkam */
+function depotBlatt(buchungen: Buchung[], konten: Konto[], d: DepotDaten, jetzt: Date): Blatt | null {
+  const depots = konten.filter((k) => k.art === 'depot')
+  const papiere = d.wertpapiere ?? []
+  if (depots.length === 0 || (papiere.length === 0 && !buchungen.some((b) => depots.some((k) => b.gegenkonto === k.kennung || b.konto === k.kennung)))) return null
+  const t = jetzt.getTime()
+  const zeilen: (Zelle | null)[][] = [[
+    kopf('Depot'), kopf('Wertpapier'), kopf('Art'), kopf('ISIN'), kopf('Käufe', true), kopf('Verkäufe', true), kopf('Eingezahlt (netto)', true),
+    kopf('Dividenden', true), kopf('≈ Wert', true), kopf('Wert vom', true), kopf('Stück', true),
+  ]]
+  for (const depot of depots) {
+    for (const w of papiere.filter((x) => x.depot === depot.kennung)) {
+      const e = eingezahlt(w, depot.kennung, buchungen, t)
+      const ws = wertpapierWert(w, buchungen, d.bewertungen, t)
+      zeilen.push([
+        text(depot.name), text(w.name, { farbe: w.archiviert ? 'grau' : undefined }), text(ART_NAMEN[w.art], { farbe: 'grau' }), text(w.isin ?? ''),
+        euro(e.kaeufe), euro(e.verkaeufe), euro(e.netto, { fett: true }), euro(dividenden(buchungen, new Set([w.kennung]), 0, t)),
+        euro(ws.wert, { fett: true }), ws.stand === null ? text('–', { farbe: 'grau', rechts: true }) : datum(ws.stand),
+        ws.stueck === null || ws.stueck === 0 ? text('', { rechts: true }) : text(`${ws.geschaetzt ? '≈ ' : ''}${stueckText(ws.stueck)}`, { rechts: true }),
+      ])
+    }
+    const ohne = eingezahlt(null, depot.kennung, buchungen, t)
+    if (ohne.kaeufe !== 0 || ohne.verkaeufe !== 0) {
+      zeilen.push([text(depot.name), text('Ohne Zuordnung', { farbe: 'grau' }), text(''), text(''), euro(ohne.kaeufe), euro(ohne.verkaeufe),
+        euro(ohne.netto, { fett: true }), text(''), euro(Math.max(0, ohne.netto)), text(''), text('')])
+    }
+  }
+  zeilen.push([], [kopf('Jahr'), kopf('Depot'), kopf('Verkäufe', true), kopf('Dividenden', true), kopf('Gewinn laut Abrechnung', true)])
+  for (const depot of depots) {
+    for (const j of zurueckJeJahr(depot.kennung, buchungen, d).reverse()) {
+      zeilen.push([text(String(j.jahr)), text(depot.name), euro(j.verkaeufe), euro(j.dividenden), euro(j.gewinn, { farbe: vorzeichenFarbe(j.gewinn) })])
+    }
+  }
+  zeilen.push([text('Der Wert ist der zuletzt eingetragene Wert plus seitdem eingezahlt – kein Kurs, keine Anlageempfehlung.', { farbe: 'grau' })])
+  return {
+    name: 'Depot',
+    breiten: [breite(depots.map((k) => k.name), 12, 24), breite(papiere.map((w) => w.name), 14, 32), 10, 14, 13, 13, 17, 12, 13, 12, 12],
     zeilen,
     fixiert: 1,
   }
@@ -279,8 +331,11 @@ export function mappe(d: MappeDaten, jetzt = new Date()): Blatt[] {
   const konten = d.konten ?? []
   const jahre = [...new Set(d.buchungen.map((b) => new Date(b.datum).getFullYear()))].sort((a, b) => a - b)
   const blaetter = [...jahre.map((j) => jahresBlatt(j, d.buchungen, konten)), kategorieBlatt(d.buchungen, d.kategorien)]
-  const kontenTabelle = kontenBlatt(d.buchungen, konten, jahre, jetzt)
+  const depotDaten: DepotDaten = { wertpapiere: d.wertpapiere, bewertungen: d.bewertungen }
+  const kontenTabelle = kontenBlatt(d.buchungen, konten, jahre, jetzt, depotDaten)
   if (kontenTabelle) blaetter.push(kontenTabelle)
+  const depotTabelle = depotBlatt(d.buchungen, konten, depotDaten, jetzt)
+  if (depotTabelle) blaetter.push(depotTabelle)
   if (d.auftraege.length > 0) blaetter.push(auftragsBlatt(d.auftraege, konten))
   return blaetter
 }
