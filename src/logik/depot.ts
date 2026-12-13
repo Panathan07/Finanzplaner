@@ -15,6 +15,7 @@ import {
 import type { Cent } from './geld'
 import { tagesAnfang } from './datum'
 import { kontostand, wirkung, type StandFunktion } from './konten'
+import { depotUmbuchungen } from './buchungsIndex'
 
 export interface DepotDaten {
   wertpapiere?: readonly Wertpapier[]
@@ -68,9 +69,7 @@ export function istDividende(b: Buchung): boolean {
 
 /** Käufe und Verkäufe des Depots bzw. eines Wertpapiers (null = ohne Zuordnung), nach Datum */
 export function fluesse(buchungen: readonly Buchung[], depot: string, wertpapier?: string | null): Buchung[] {
-  return buchungen
-    .filter((b) => fluss(b, depot) !== 0 && (wertpapier === undefined || (b.wertpapier ?? null) === wertpapier))
-    .sort((a, b) => a.datum - b.datum)
+  return depotUmbuchungen(buchungen, depot, wertpapier).filter((b) => fluss(b, depot) !== 0)   // per Index
 }
 
 export interface Eingezahlt {
@@ -171,7 +170,7 @@ export function depotStand(depot: Konto, buchungen: readonly Buchung[], d: Depot
 
 /** Hat das Depot schon irgendetwas (Wertpapiere oder Umbuchungen)? Sonst gilt sein Stand als „fehlt“. */
 export function hatInhalt(depot: Konto, buchungen: readonly Buchung[], d: DepotDaten): boolean {
-  return wertpapiereVon(depot.kennung, d).length > 0 || buchungen.some((b) => fluss(b, depot.kennung) !== 0)
+  return wertpapiereVon(depot.kennung, d).length > 0 || fluesse(buchungen, depot.kennung).length > 0
 }
 
 /**

@@ -4,7 +4,7 @@ import {
   CalendarClock, ChevronLeft, ChevronRight, Circle, CircleArrowDown, CircleArrowUp, CircleCheck, Copy, Inbox, Pencil,
   PiggyBank, Plus, SlidersHorizontal, Trash,
 } from 'lucide-react'
-import { useDaten } from '../daten/DatenKontext'
+import { useAktionen, useTeile } from '../daten/DatenKontext'
 import { vorlageEintragen } from '../anwendung/buchungen'
 import { GIROKONTO, istUmbuchung, summe, type Buchung, type Dauerauftrag, type Vorlage } from '../daten/modelle'
 import { euro, type Cent } from '../logik/geld'
@@ -38,7 +38,8 @@ interface FormularZustand {
 const istMac = () => typeof window !== 'undefined' && window.matchMedia?.('(hover: hover) and (pointer: fine)').matches
 
 export function MonatsAnsicht() {
-  const { bestand, ausfuehren, buchungenLoeschen } = useDaten()
+  const bestand = useTeile('buchungen', 'auftraege', 'vorlagen', 'kategorien', 'konten', 'wertpapiere', 'bewertungen')
+  const { ausfuehren, buchungenLoeschen } = useAktionen()
   const tabInfo = useTab()
 
   const [monat, setMonat] = useState(() => monatsAnfang(Date.now()))

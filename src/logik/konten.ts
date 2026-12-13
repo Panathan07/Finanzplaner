@@ -16,6 +16,7 @@ import {
 import type { Cent } from './geld'
 import { monatsAnfang, plusMonate, tagesAnfang, tagesEnde } from './datum'
 import { geplanteTermine, proMonat } from './planer'
+import { summeBis } from './buchungsIndex'
 
 // MARK: - Konten anlegen und ordnen
 
@@ -87,17 +88,10 @@ export function wirkung(b: Pick<Buchung, 'typ' | 'betrag' | 'konto' | 'gegenkont
 /** Stand am Ende des Tages `t` – null, solange kein Startstand eingetragen ist */
 export function kontostand(konto: Konto, buchungen: readonly Buchung[], t: Zeitpunkt = Date.now()): Cent | null {
   if (konto.startDatum === null) return null
+  // Buchungen ab dem Starttag bis zum Zieltag kommen dazu; liegt das Ziel davor, werden die dazwischen abgezogen.
+  // Beides ist: Laufsumme bis Zieltag − Laufsumme bis zum Tag vor dem Start (per Index nachgeschlagen).
   const start = tagesAnfang(konto.startDatum)
-  const ziel = tagesAnfang(t)
-  let stand = konto.startSaldo
-  for (const b of buchungen) {
-    const w = wirkung(b, konto.kennung)
-    if (w === 0) continue
-    const tag = tagesAnfang(b.datum)
-    if (tag >= start && tag <= ziel) stand += w
-    else if (tag < start && tag > ziel) stand -= w
-  }
-  return stand
+  return konto.startSaldo + summeBis(buchungen, konto.kennung, tagesAnfang(t)) - summeBis(buchungen, konto.kennung, start - 1)
 }
 
 /**

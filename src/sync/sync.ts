@@ -17,6 +17,7 @@ import { alsBestand, alsSyncDaten } from '../daten/bestand'
 import { planerAusfuehren } from '../daten/aktionen'
 import { sichern } from '../daten/sicherung'
 import * as speicher from '../daten/speicher'
+import * as store from '../daten/store'
 import { EINTRAG_ARTEN } from '../daten/arten'
 import { datenAuffuellen, fuerDatei, gleich, leererStand, SchemaFehler, zusammenfuehren, type SyncDaten } from './abgleich'
 import { dateiLesen, dateiSchreiben, GithubFehler, type Konto } from './github'
@@ -77,8 +78,6 @@ export function useSyncStatus(): SyncStatus {
   )
 }
 
-/** Wird ausgelöst, wenn ein Abgleich lokale Daten geändert hat → Oberfläche neu laden */
-export const syncEreignisse = new EventTarget()
 
 // MARK: Einrichtung
 
@@ -173,7 +172,8 @@ async function einmalAbgleichen(): Promise<void> {
     const geplant = await planerAusfuehren()
     const offen = geplant > 0
     await speicher.wertSetzen(S.offen, offen)
-    if (ergebnis.lokalGeaendert || geplant > 0) syncEreignisse.dispatchEvent(new Event('uebernommen'))
+    // Übernommene Änderungen sofort anzeigen (planerAusfuehren lädt selbst neu)
+    if (ergebnis.lokalGeaendert && geplant === 0) await store.neuLaden()
     setzen({
       letzter: jetzt,
       offen,

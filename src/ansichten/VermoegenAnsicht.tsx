@@ -1,7 +1,7 @@
 /** Tab „Vermögen“: Gesamtstand, Konten, Gespart im Jahr und das Umwandeln bisheriger Spar-Buchungen */
 import { useEffect, useMemo, useState } from 'react'
 import { ArrowRightLeft, ChevronRight, Plus, Wallet } from 'lucide-react'
-import { useDaten } from '../daten/DatenKontext'
+import { useAktionen, useTeile } from '../daten/DatenKontext'
 import { kategorieUmwandeln } from '../anwendung/depot'
 import { summe, type Konto, type KontoArt } from '../daten/modelle'
 import { euro } from '../logik/geld'
@@ -26,7 +26,7 @@ import './vermoegen/vermoegen.css'
 type Formular = { konto: Konto | null; art?: KontoArt }
 
 export function VermoegenAnsicht() {
-  const { bestand } = useDaten()
+  const bestand = useTeile('konten')
   const [offen, setOffen] = useState<string | null>(null)
   const [formular, setFormular] = useState<Formular | null>(null)
 
@@ -61,7 +61,8 @@ function Uebersicht({ konten, oeffnen, formular }: {
   oeffnen: (kennung: string) => void
   formular: (f: Formular) => void
 }) {
-  const { bestand, ausfuehren } = useDaten()
+  const bestand = useTeile('buchungen', 'auftraege', 'konten', 'wertpapiere', 'bewertungen')
+  const { ausfuehren } = useAktionen()
   const [umwandelnFrage, setUmwandelnFrage] = useState<UmwandelVorschlag | null>(null)
   const jetzt = Date.now()
   const jahr = new Date(jetzt).getFullYear()
@@ -198,7 +199,7 @@ function Uebersicht({ konten, oeffnen, formular }: {
 }
 
 function KontoZeile({ konto, oeffnen }: { konto: Konto; oeffnen: () => void }) {
-  const { bestand } = useDaten()
+  const bestand = useTeile('buchungen', 'wertpapiere', 'bewertungen')
   const jetzt = Date.now()
   const depot = konto.art === 'depot' ? depotStand(konto, bestand.buchungen, bestand, jetzt) : null
   const stand = kontowert(konto, bestand.buchungen, bestand, jetzt)

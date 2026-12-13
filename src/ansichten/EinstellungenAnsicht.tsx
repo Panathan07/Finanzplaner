@@ -4,7 +4,7 @@
  * umsortieren), auf Standard zurücksetzen, abgelehnte Kategorie-Vorschläge wieder zeigen.
  */
 import { useMemo, useState } from 'react'
-import { useDaten, useWert } from '../daten/DatenKontext'
+import { useAktionen, useTeile, useWert } from '../daten/DatenKontext'
 import type { BuchungsTyp, Kategorie } from '../daten/modelle'
 import { listeFuer, standardKategorien, verschieben } from '../logik/kategorien'
 import { ABGELEHNT_SCHLUESSEL } from '../logik/vorschlag'
@@ -24,7 +24,8 @@ const DARSTELLUNG_TITEL: Record<Darstellung, string> = { system: 'System', hell:
 type Formular = { kategorie: Kategorie; typ: BuchungsTyp } | { kategorie: null; typ: BuchungsTyp }
 
 export function EinstellungenAnsicht() {
-  const { bestand, kategorienSetzen } = useDaten()
+  const bestand = useTeile('kategorien', 'buchungen')
+  const { kategorienSetzen } = useAktionen()
   const [darstellung, setDarstellung] = useWert<Darstellung>('darstellung', 'system')
   const [abgelehnt, setAbgelehnt] = useWert(ABGELEHNT_SCHLUESSEL, [] as string[])
 

@@ -71,6 +71,8 @@ describe.skipIf(!process.env.MESSEN)('Leistung mit 10 Jahren Daten', () => {
       'Giro: kontowert': messen('Girokonto: kontowert', () => kontowert(d.konten[0], d.buchungen, dd, JETZT)),
       'Gespart nach Ziel (alles)': messen('Gespart nach Ziel (alle Buchungen)', () => gespartNachZiel(d.buchungen, d.konten, dd)),
       'Jahr: Monatswerte': messen('Jahr: Monatswerte', () => monatsWerte(d.buchungen, 2026, d.konten)),
+      // nach jeder Änderung einmal: neue Liste → Index neu aufbauen
+      'Index aufbauen': messen('Index neu aufbauen (einmal je Änderung)', () => kontowert(d.konten[0], [...d.buchungen], dd, JETZT)),
     }
     const summe = Object.values(ergebnisse).reduce((s, x) => s + x, 0)
     console.log(`${'Summe (≈ ein Neuzeichnen von Vermögen + Depot + Jahr)'.padEnd(44)} ${summe.toFixed(1).padStart(8)} ms\n`)

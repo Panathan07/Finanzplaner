@@ -4,7 +4,7 @@
  */
 import { useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
-import { useDaten } from '../daten/DatenKontext'
+import { useTeile } from '../daten/DatenKontext'
 import { euro } from '../logik/geld'
 import { dividenden, gespartNachZiel, kontowert, zurueckJeJahr } from '../logik/depot'
 import { ertraege, kontoListe, sparquote } from '../logik/konten'
@@ -15,7 +15,7 @@ import { monatsWerte } from '../logik/jahresWerte'
 import './jahr/jahr.css'
 
 export function JahresAnsicht() {
-  const { bestand } = useDaten()
+  const bestand = useTeile('buchungen', 'konten', 'wertpapiere', 'bewertungen')
   const [jahr, setJahr] = useState(() => new Date().getFullYear())
   const [richtung, setRichtung] = useState<'vor' | 'zurueck' | null>(null)
 

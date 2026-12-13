@@ -4,7 +4,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import { CalendarClock, CirclePause, Plus } from 'lucide-react'
-import { useDaten } from '../daten/DatenKontext'
+import { useAktionen, useTeile } from '../daten/DatenKontext'
 import { fortsetzenUndEintragen, pausieren } from '../anwendung/dauerauftraege'
 import { anzeigeTitel, type Dauerauftrag } from '../daten/modelle'
 import { euro } from '../logik/geld'
@@ -25,7 +25,8 @@ const ZEITRAEUME = ['1', '3', '6', '12'] as const
 type Zeitraum = (typeof ZEITRAEUME)[number]
 
 export function PlanungsAnsicht() {
-  const { bestand, ausfuehren } = useDaten()
+  const bestand = useTeile('auftraege', 'bewertungen')
+  const { ausfuehren } = useAktionen()
   const [ansicht, setAnsicht] = useState<Ansicht>('Daueraufträge')
   const [monateVoraus, setMonateVoraus] = useState<Zeitraum>('3')
   const [formular, setFormular] = useState<{ offen: boolean; auftrag: Dauerauftrag | null }>({ offen: false, auftrag: null })
@@ -101,7 +102,7 @@ function AuftraegeInhalt({ auftraege, bearbeiten, menueOeffnen }: {
   bearbeiten: (a: Dauerauftrag) => void
   menueOeffnen: (a: Dauerauftrag) => void
 }) {
-  const { bestand } = useDaten()
+  const bestand = useTeile('konten')
   const { aktive, pausierte, beendete } = abschnitte(auftraege)
   const { einnahmen, ausgaben, sparen } = monatsSumme(aktive, bestand.konten)
   const saldo = einnahmen - ausgaben
@@ -147,7 +148,7 @@ function AuftraegeInhalt({ auftraege, bearbeiten, menueOeffnen }: {
 
 /** Zeile eines Dauerauftrags – Tippen bearbeitet, Rechtsklick / langes Drücken öffnet das Menü */
 function AuftragZeile({ auftrag, oeffnen, menue }: { auftrag: Dauerauftrag; oeffnen: () => void; menue: () => void }) {
-  const { bestand } = useDaten()
+  const bestand = useTeile('kategorien', 'konten')
   const kat = symbolFuer(bestand.kategorien, auftrag)
   const ziel = umbuchungZiel(auftrag, bestand.konten)
   const beendet = istBeendet(auftrag)
@@ -231,7 +232,7 @@ function VorschauInhalt({ auftraege, monate, setMonate, bearbeiten }: {
 
 /** Ein geplanter, noch nicht eingetragener Termin (etwas blasser dargestellt) */
 function GeplantZeile({ termin, oeffnen }: { termin: GeplanterTermin; oeffnen: () => void }) {
-  const { bestand } = useDaten()
+  const bestand = useTeile('kategorien', 'konten')
   const a = termin.auftrag
   const kat = symbolFuer(bestand.kategorien, a)
   const ziel = umbuchungZiel(a, bestand.konten)

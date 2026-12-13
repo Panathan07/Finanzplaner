@@ -1,22 +1,20 @@
 /**
- * Zentraler Zugriff auf alle Daten für die Oberfläche.
+ * Zugriff der Oberfläche auf die Daten (React-Seite des Stores in `store.ts`).
  *
- * - `useDaten()` liefert den aktuellen Bestand und Aktionen zum Ändern.
- * - Jede Änderung ist ein Änderungssatz (`Aenderung`): erst in EINER IndexedDB-Transaktion gesichert, dann angezeigt.
- *   Schlägt das Sichern fehl, bleibt die Anzeige beim gespeicherten Stand und es erscheint eine Meldung.
- * - Nach jeder Änderung durch den Nutzer wird `aenderungen` (daten/ereignisse) benachrichtigt – für Sync und Sicherung.
+ * - `useTeile('buchungen', 'konten')`: nur diese Datenarten – die Ansicht zeichnet nur neu, wenn sich eine davon ändert.
+ * - `useAktionen()`: Änderungen ausführen (stabile Funktionen, lösen kein Neuzeichnen aus).
+ * - `useDaten()`: ganzer Bestand + Aktionen (zeichnet bei jeder Änderung neu – für Formulare und Seltenes).
  */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
+import type { Art } from './arten'
 import type { Aenderung, Bestand, Bewertung, Buchung, Dauerauftrag, Kategorie, Konto, Vorlage, Wertpapier } from './modelle'
-import { aenderungAnwenden, istLeer } from '../logik/aenderung'
 import * as speicher from './speicher'
-import { aenderungMelden as melden, fehlerGrund, fehlerMelden } from './ereignisse'
+import * as store from './store'
 
 /** Übergang: früher hier definiert */
 export { aenderungen } from './ereignisse'
 
 export interface DatenAktionen {
-  bestand: Bestand
   /** Änderungssatz sichern und anzeigen; `false`, wenn das Sichern fehlgeschlagen ist (Meldung erscheint) */
   ausfuehren: (a: Aenderung) => Promise<boolean>
   /** Buchungen anlegen oder ersetzen */
@@ -38,63 +36,61 @@ export interface DatenAktionen {
   neuLaden: () => Promise<void>
 }
 
-const Kontext = createContext<DatenAktionen | null>(null)
-
-export function DatenAnbieter({ start, children }: { start: Bestand; children: ReactNode }) {
-  const [bestand, setBestand] = useState<Bestand>(start)
-
-  const neuLaden = useCallback(async () => setBestand(await speicher.bestandLaden()), [])
-
-  const aktionen = useMemo<Omit<DatenAktionen, 'bestand' | 'neuLaden'>>(() => {
-    async function ausfuehren(a: Aenderung): Promise<boolean> {
-      if (istLeer(a)) return true
-      try {
-        await speicher.anwenden(a)
-      } catch (e) {
-        console.error(e)
-        fehlerMelden(`Konnte nicht gespeichert werden. ${fehlerGrund(e)}`)
-        return false
-      }
-      setBestand((b) => aenderungAnwenden(b, a))
-      melden()
-      return true
-    }
-    return {
-      ausfuehren,
-      buchungenSichern: (liste) => ausfuehren({ sichern: { buchungen: liste } }),
-      buchungenLoeschen: (kennungen) => ausfuehren({ loeschen: { buchungen: kennungen } }),
-      auftraegeSichern: (liste) => ausfuehren({ sichern: { auftraege: liste } }),
-      auftraegeLoeschen: (kennungen) => ausfuehren({ loeschen: { auftraege: kennungen } }),
-      vorlagenSichern: (liste) => ausfuehren({ sichern: { vorlagen: liste } }),
-      vorlagenLoeschen: (kennungen) => ausfuehren({ loeschen: { vorlagen: kennungen } }),
-      kategorienSetzen: (liste) => ausfuehren({ kategorien: liste }),
-      kontenSetzen: (liste) => ausfuehren({ konten: liste }),
-      wertpapiereSetzen: (liste) => ausfuehren({ wertpapiere: liste }),
-      bewertungenSetzen: (liste) => ausfuehren({ bewertungen: liste }),
-      async bestandErsetzen(neu) {
-        try {
-          await speicher.bestandErsetzen(neu)
-        } catch (e) {
-          console.error(e)
-          fehlerMelden(`Konnte nicht gespeichert werden. ${fehlerGrund(e)}`)
-          setBestand(await speicher.bestandLaden())
-          return false
-        }
-        setBestand(neu)
-        melden()
-        return true
-      },
-    }
-  }, [])
-
-  const wert = useMemo(() => ({ bestand, neuLaden, ...aktionen }), [bestand, neuLaden, aktionen])
-  return <Kontext.Provider value={wert}>{children}</Kontext.Provider>
+const { ausfuehren } = store
+const AKTIONEN: DatenAktionen = {
+  ausfuehren,
+  buchungenSichern: (liste) => ausfuehren({ sichern: { buchungen: liste } }),
+  buchungenLoeschen: (kennungen) => ausfuehren({ loeschen: { buchungen: kennungen } }),
+  auftraegeSichern: (liste) => ausfuehren({ sichern: { auftraege: liste } }),
+  auftraegeLoeschen: (kennungen) => ausfuehren({ loeschen: { auftraege: kennungen } }),
+  vorlagenSichern: (liste) => ausfuehren({ sichern: { vorlagen: liste } }),
+  vorlagenLoeschen: (kennungen) => ausfuehren({ loeschen: { vorlagen: kennungen } }),
+  kategorienSetzen: (liste) => ausfuehren({ kategorien: liste }),
+  kontenSetzen: (liste) => ausfuehren({ konten: liste }),
+  wertpapiereSetzen: (liste) => ausfuehren({ wertpapiere: liste }),
+  bewertungenSetzen: (liste) => ausfuehren({ bewertungen: liste }),
+  bestandErsetzen: store.ersetzen,
+  neuLaden: store.neuLaden,
 }
 
-export function useDaten(): DatenAktionen {
-  const k = useContext(Kontext)
-  if (!k) throw new Error('useDaten außerhalb von <DatenAnbieter>')
-  return k
+/** Füllt den Store einmal mit dem beim Start geladenen Stand */
+export function DatenAnbieter({ start, children }: { start: Bestand; children: ReactNode }) {
+  useState(() => store.starten(start))
+  return <>{children}</>
+}
+
+/** Ganzer Bestand */
+export function useBestand(): Bestand {
+  return useSyncExternalStore(store.abonnieren, store.aktuell)
+}
+
+/** Ganzer Bestand + Aktionen (zeichnet bei jeder Änderung neu) */
+export function useDaten(): DatenAktionen & { bestand: Bestand } {
+  return { bestand: useBestand(), ...AKTIONEN }
+}
+
+/** Nur die Aktionen – kein Neuzeichnen bei Datenänderungen */
+export function useAktionen(): DatenAktionen {
+  return AKTIONEN
+}
+
+/**
+ * Nur bestimmte Datenarten: Das Ergebnis bleibt dasselbe Objekt, solange sich keine davon ändert –
+ * Änderungen an anderen Arten zeichnen die Ansicht nicht neu.
+ */
+export function useTeile<A extends Art>(...arten: A[]): Pick<Bestand, A> {
+  const letzt = useRef<Pick<Bestand, A> | null>(null)
+  const schluessel = arten.join()
+  const holen = useCallback(() => {
+    const b = store.aktuell()
+    const alt = letzt.current
+    if (alt && arten.every((a) => alt[a] === b[a])) return alt
+    const neu = {} as Pick<Bestand, A>
+    for (const a of arten) neu[a] = b[a]
+    letzt.current = neu
+    return neu
+  }, [schluessel])
+  return useSyncExternalStore(store.abonnieren, holen)
 }
 
 /**

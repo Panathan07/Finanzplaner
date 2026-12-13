@@ -10,10 +10,11 @@ import { PlanungsAnsicht } from './ansichten/PlanungsAnsicht'
 import { VermoegenAnsicht } from './ansichten/VermoegenAnsicht'
 import { DatenAnsicht } from './ansichten/DatenAnsicht'
 import { EinstellungenAnsicht } from './ansichten/EinstellungenAnsicht'
-import { DatenAnbieter, useDaten, useWert } from './daten/DatenKontext'
+import { DatenAnbieter, useWert } from './daten/DatenKontext'
+import { neuLaden } from './daten/store'
 import { planerAusfuehren } from './daten/aktionen'
 import { bestandLaden, dauerhaftAnfordern, kategorienSichern, type Bestand } from './daten/speicher'
-import { abgleichen, starten as syncStarten, syncEreignisse } from './sync/sync'
+import { abgleichen, starten as syncStarten } from './sync/sync'
 import { sicherungStarten } from './daten/sicherung'
 import { TabSeiten } from './komponenten/TabSeiten'
 import { fallbackSicherstellen, standardKategorien } from './logik/kategorien'
@@ -78,7 +79,6 @@ const SEITEN: Record<Tab, ReactNode> = {
 function Hauptbereich() {
   const [tab, setTab] = useState<Tab>('monat')
   const [darstellung] = useWert<Darstellung>('darstellung', 'system')
-  const { neuLaden } = useDaten()
 
   // Hell / Dunkel / System
   useEffect(() => {
@@ -90,20 +90,17 @@ function Hauptbereich() {
   useEffect(() => {
     const sichtbar = async () => {
       if (document.visibilityState !== 'visible') return
-      if ((await planerAusfuehren()) > 0) await neuLaden()
+      await planerAusfuehren()   // zeigt Eingetragenes selbst an
     }
     document.addEventListener('visibilitychange', sichtbar)
     return () => document.removeEventListener('visibilitychange', sichtbar)
-  }, [neuLaden])
+  }, [])
 
-  // Synchronisierung: Auslöser einrichten; übernommene Änderungen sofort anzeigen
+  // Synchronisierung und Sicherung: Auslöser einrichten (Sync zeigt Übernommenes selbst an)
   useEffect(() => {
-    const neu = () => void neuLaden()
-    syncEreignisse.addEventListener('uebernommen', neu)
     void syncStarten()
     sicherungStarten()
-    return () => syncEreignisse.removeEventListener('uebernommen', neu)
-  }, [neuLaden])
+  }, [])
 
   // Zum Aktualisieren ziehen: abgleichen (falls eingeschaltet), fällige Termine eintragen, neu laden, nach Update schauen
   const aktualisieren = useCallback(async () => {
@@ -111,7 +108,7 @@ function Hauptbereich() {
     await planerAusfuehren()
     await neuLaden()
     void navigator.serviceWorker?.getRegistration().then((r) => r?.update()).catch(() => undefined)
-  }, [neuLaden])
+  }, [])
 
   // Erneutes Tippen auf den offenen Tab → nach oben
   const waehlen = useCallback((t: Tab) => {
