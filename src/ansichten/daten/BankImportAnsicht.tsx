@@ -18,6 +18,8 @@ import { BetragFeld } from '../../komponenten/Eingaben'
 import { standAusText } from '../vermoegen/KontoFormular'
 import { Sektion } from '../../komponenten/Liste'
 import { Sheet } from '../../komponenten/Sheet'
+import { useTeile } from '../../daten/DatenKontext'
+import { NEUE_KATEGORIE, NeueKategorie } from '../monat/KategorieAuswahl'
 
 const tagKurz = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit' })
 const datumKurz = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })
@@ -201,7 +203,15 @@ export function BankImportAnsicht({ datei, treffer, bestand, jetzt, schliessen, 
     setPosten((alt) => neuenAuftragSetzen(vorschau, alt, p.nr, r))
   }
 
-  const optionen = (t: BuchungsTyp) => vorschau.kategorien.filter((k) => k.typ === t).map((k) => k.name)
+  // Kategorien der Vorschau plus die, die während des Imports angelegt wurden (sind schon gespeichert)
+  const { kategorien: gespeicherte } = useTeile('kategorien')
+  const kategorien = useMemo(() => [
+    ...vorschau.kategorien,
+    ...gespeicherte.filter((k) => !vorschau.kategorien.some((x) => x.typ === k.typ && x.name === k.name)),
+  ], [vorschau.kategorien, gespeicherte])
+  const optionen = (t: BuchungsTyp) => kategorien.filter((k) => k.typ === t).map((k) => k.name)
+  /** Zeile, für die gerade eine neue Kategorie angelegt wird */
+  const [neuFuer, setNeuFuer] = useState<Posten | null>(null)
 
   return (
     <Sheet
@@ -263,7 +273,7 @@ export function BankImportAnsicht({ datei, treffer, bestand, jetzt, schliessen, 
           <Sektion key={liste[0].nr} titel={monatLang.format(liste[0].buchung.datum)}>
             {liste.map((p) => {
               const b = p.buchung
-              const kat = symbolFuer(vorschau.kategorien, b)
+              const kat = symbolFuer(kategorien, b)
               const gegen = umbuchungGegen(p)
               const typ = p.normal.typ
               const opt = optionen(typ)
@@ -309,7 +319,7 @@ export function BankImportAnsicht({ datei, treffer, bestand, jetzt, schliessen, 
                     </div>
                     <div className="bank-kategorie">
                       <KategorieSymbol kategorie={kat} groesse={22} />
-                      <select value={gegen ? `u:${gegen}` : b.kategorie} aria-label="Kategorie" onChange={(e) => kategorieSetzen(p, e.target.value)}>
+                      <select value={gegen ? `u:${gegen}` : b.kategorie} aria-label="Kategorie" onChange={(e) => { if (e.target.value === NEUE_KATEGORIE) setNeuFuer(p); else kategorieSetzen(p, e.target.value) }}>
                         <optgroup label={typ === 'Einnahme' ? 'Einnahme' : 'Ausgabe'}>
                           {opt.map((k) => <option key={k} value={k}>{k}</option>)}
                         </optgroup>
@@ -322,6 +332,8 @@ export function BankImportAnsicht({ datei, treffer, bestand, jetzt, schliessen, 
                             ))}
                           </optgroup>
                         )}
+                        <option disabled>──────────</option>
+                        <option value={NEUE_KATEGORIE}>Neue Kategorie …</option>
                       </select>
                       {p.status === 'neu'
                         ? <span className={`marke bank-${p.sicherheit}`}>{SICHERHEIT[p.sicherheit]}</span>
@@ -345,6 +357,14 @@ export function BankImportAnsicht({ datei, treffer, bestand, jetzt, schliessen, 
           </Sektion>
         ))}
       </div>
+      {neuFuer && (
+        <NeueKategorie
+          typ={neuFuer.normal.typ}
+          vorhanden={kategorien}
+          schliessen={() => setNeuFuer(null)}
+          angelegt={(name) => { kategorieSetzen(neuFuer, name); setNeuFuer(null) }}
+        />
+      )}
     </Sheet>
   )
 }

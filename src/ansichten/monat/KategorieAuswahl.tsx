@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useDaten } from '../../daten/DatenKontext'
-import { FALLBACK, type BuchungsTyp } from '../../daten/modelle'
+import { FALLBACK, type BuchungsTyp, type Kategorie } from '../../daten/modelle'
 import { kategorieAnlegen, listeFuer } from '../../logik/kategorien'
 import { symbolFuer } from '../../logik/vorschlag'
 import { Feld } from '../../komponenten/Felder'
@@ -9,7 +9,8 @@ import { Sektion, Zeile } from '../../komponenten/Liste'
 import { Sheet } from '../../komponenten/Sheet'
 import './monat.css'
 
-const NEU = '\u0001neue-kategorie'
+/** Wert des Eintrags „Neue Kategorie …“ in einer Kategorie-Auswahl */
+export const NEUE_KATEGORIE = '\u0001neue-kategorie'
 
 /** Erste Kategorie des Typs (Standard beim Anlegen) */
 export function standardKategorie(alle: Parameters<typeof listeFuer>[0], typ: BuchungsTyp): string {
@@ -34,11 +35,11 @@ export function KategorieAuswahl({ typ, kategorie, setzen }: { typ: BuchungsTyp;
         <select
           value={kategorie}
           aria-label="Kategorie"
-          onChange={(e) => { if (e.target.value === NEU) setNeuAnlegen(true); else setzen(e.target.value) }}
+          onChange={(e) => { if (e.target.value === NEUE_KATEGORIE) setNeuAnlegen(true); else setzen(e.target.value) }}
         >
           {optionen.map((k) => <option key={k} value={k}>{k}</option>)}
           <option disabled>──────────</option>
-          <option value={NEU}>Neue Kategorie …</option>
+          <option value={NEUE_KATEGORIE}>Neue Kategorie …</option>
         </select>
       </Feld>
       {neuAnlegen && (
@@ -48,12 +49,20 @@ export function KategorieAuswahl({ typ, kategorie, setzen }: { typ: BuchungsTyp;
   )
 }
 
-/** Kleines Formular für eine neue Kategorie (Symbol passend zum Namen, freie Farbe) */
-function NeueKategorie({ typ, schliessen, angelegt }: { typ: BuchungsTyp; schliessen: () => void; angelegt: (name: string) => void }) {
+/**
+ * Kleines Formular für eine neue Kategorie (Symbol passend zum Namen, freie Farbe). Wird gleich gesichert.
+ * `vorhanden`: Kategorien, die es (z. B. im Bank-Import) zusätzlich schon gibt – deren Namen sind belegt.
+ */
+export function NeueKategorie({ typ, schliessen, angelegt, vorhanden = [] }: {
+  typ: BuchungsTyp
+  schliessen: () => void
+  angelegt: (name: string) => void
+  vorhanden?: readonly Kategorie[]
+}) {
   const { bestand, kategorienSetzen } = useDaten()
   const [name, setName] = useState('')
   const sauber = name.trim()
-  const gibtEs = listeFuer(bestand.kategorien, typ).some((k) => k.name.toLowerCase() === sauber.toLowerCase())
+  const gibtEs = [...bestand.kategorien, ...vorhanden].some((k) => k.typ === typ && k.name.toLowerCase() === sauber.toLowerCase())
   const symbol = symbolFuer(sauber)
 
   const sichern = () => {
@@ -70,6 +79,7 @@ function NeueKategorie({ typ, schliessen, angelegt }: { typ: BuchungsTyp; schlie
           <input
             className="eingabe"
             placeholder="Name"
+            aria-label="Name der Kategorie"
             value={name}
             autoFocus
             onChange={(e) => setName(e.target.value)}

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { DatenAnsicht } from '../ansichten/DatenAnsicht'
 import { beispiel } from '../daten/beispiele.test-hilfe'
@@ -73,5 +73,34 @@ describe('Oberfläche: Kontoauszug importieren', () => {
     const [b] = (await gespeichert()).buchungen
     expect(b).toMatchObject({ betrag: 30000, typ: 'Ausgabe', gegenkonto: 'TG' })
     expect(kontoVon(b)).toBe(GIROKONTO)
+  })
+
+  it('neue Kategorie direkt in der Vorschau anlegen – gilt für die Zeile und gleichnamige', async () => {
+    const { nutzer, container, gespeichert } = await zeigen(<DatenAnsicht />)
+    await nutzer.upload(dateiFeld(container), new File([CSV], 'auszug.csv', { type: 'text/csv' }))
+    expect(await screen.findByText('Kontoauszug')).toBeTruthy()
+
+    const buchZeile = screen.getByRole('checkbox', { name: /Buchladen.*übernehmen$/ }).closest('.bank-zeile') as HTMLElement
+    await nutzer.selectOptions(within(buchZeile).getByLabelText('Kategorie'), 'Neue Kategorie …')
+    await nutzer.type(await screen.findByLabelText('Name der Kategorie'), 'Bücher')
+    await nutzer.click(screen.getAllByRole('button', { name: 'Sichern' }).at(-1)!)
+
+    // gleich gespeichert und in der Zeile gewählt
+    await waitFor(async () => expect((await gespeichert()).kategorien.some((k) => k.name === 'Bücher' && k.typ === 'Ausgabe')).toBe(true))
+    expect((within(buchZeile).getByLabelText('Kategorie') as HTMLSelectElement).value).toBe('Bücher')
+    // auch in den anderen Zeilen auswählbar
+    const markt = screen.getAllByRole('checkbox', { name: /Testmarkt.*übernehmen$/ })[0].closest('.bank-zeile') as HTMLElement
+    expect(within(within(markt).getByLabelText('Kategorie')).getByRole('option', { name: 'Bücher' })).toBeTruthy()
+    // einen vorhandenen Namen gibt es nicht doppelt
+    await nutzer.selectOptions(within(markt).getByLabelText('Kategorie'), 'Neue Kategorie …')
+    await nutzer.type(await screen.findByLabelText('Name der Kategorie'), 'bücher')
+    expect(screen.getByText('Diese Kategorie gibt es schon.')).toBeTruthy()
+    await nutzer.click(screen.getAllByRole('button', { name: 'Abbrechen' }).at(-1)!)
+
+    await nutzer.click(screen.getByRole('button', { name: 'Übernehmen' }))
+    await waitFor(async () => expect((await gespeichert()).buchungen).toHaveLength(3))
+    const b = await gespeichert()
+    expect(b.buchungen.find((x) => x.betrag === 1450)?.kategorie).toBe('Bücher')
+    expect(b.kategorien.filter((k) => k.name === 'Bücher')).toHaveLength(1)
   })
 })
