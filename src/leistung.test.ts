@@ -4,6 +4,8 @@
  * Läuft nur mit `npm run messen` (MESSEN=1).
  */
 import { describe, expect, it } from 'vitest'
+import { leererBestand } from './daten/arten'
+import { unterschied } from './logik/protokoll'
 import type { Bewertung, Buchung, Konto, Wertpapier } from './daten/modelle'
 import { monatsWerte } from './logik/jahresWerte'
 import { depotStand, gespartNachZiel, kontowert, wertFunktion, zurueckJeJahr } from './logik/depot'
@@ -77,5 +79,16 @@ describe.skipIf(!process.env.MESSEN)('Leistung mit 10 Jahren Daten', () => {
     const summe = Object.values(ergebnisse).reduce((s, x) => s + x, 0)
     console.log(`${'Summe (≈ ein Neuzeichnen von Vermögen + Depot + Jahr)'.padEnd(44)} ${summe.toFixed(1).padStart(8)} ms\n`)
     expect(summe).toBeGreaterThan(0)
+  })
+
+  it('misst das Änderungsprotokoll nach dem Neuladen', () => {
+    const d = daten()
+    const alt = { ...leererBestand(), buchungen: d.buchungen, konten: d.konten, wertpapiere: d.wertpapiere, bewertungen: d.bewertungen }
+    // Neu geladen = gleiche Inhalte, aber neue Objekte (wie aus IndexedDB)
+    const neu = structuredClone(alt)
+    neu.buchungen[5] = { ...neu.buchungen[5], betrag: 1 }
+    const ms = messen('Protokoll: Unterschied nach Neuladen', () => unterschied(alt, neu, 'Abgleich'))
+    expect(unterschied(alt, neu, 'Abgleich')!.arten.buchungen!.geaendert).toBe(1)
+    expect(ms).toBeGreaterThan(0)
   })
 })

@@ -10,6 +10,7 @@ import type { Art } from './arten'
 import type { Aenderung, Bestand, Bewertung, Buchung, Dauerauftrag, Kategorie, Konto, Vorlage, Wertpapier } from './modelle'
 import * as speicher from './speicher'
 import * as store from './store'
+import type { Quelle } from '../logik/protokoll'
 
 /** Übergang: früher hier definiert */
 export { aenderungen } from './ereignisse'
@@ -31,9 +32,9 @@ export interface DatenAktionen {
   wertpapiereSetzen: (liste: Wertpapier[]) => Promise<boolean>
   bewertungenSetzen: (liste: Bewertung[]) => Promise<boolean>
   /** Ganzen Bestand ersetzen (Import „Ersetzen“) – meldet eine Änderung */
-  bestandErsetzen: (b: Bestand) => Promise<boolean>
+  bestandErsetzen: (b: Bestand, quelle?: Quelle) => Promise<boolean>
   /** Bestand neu aus dem Speicher lesen (nach Abgleich oder Planer) – meldet keine Änderung */
-  neuLaden: () => Promise<void>
+  neuLaden: (quelle?: Quelle) => Promise<void>
   /** Nach mehreren Schritten (Import, Wiederherstellen): „Rückgängig“ stellt `vorher` wieder her */
   rueckgaengigAnbieten: (text: string, vorher: Bestand) => void
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArchiveRestore, ChevronRight, FileSpreadsheet, CircleQuestionMark, FileInput, RefreshCw, Send, SquareArrowDown, SquareArrowUp } from 'lucide-react'
+import { ArchiveRestore, ChevronRight, History, FileSpreadsheet, CircleQuestionMark, FileInput, RefreshCw, Send, SquareArrowDown, SquareArrowUp } from 'lucide-react'
 import { Kopf, Sektion, Zeile } from '../komponenten/Liste'
 import { Feld } from '../komponenten/Felder'
 import { Dialog } from '../komponenten/Dialog'
@@ -22,11 +22,12 @@ import { SyncAnsicht, zeitText } from './sync/SyncAnsicht'
 import { useSyncStatus } from '../sync/sync'
 import { BeispielAnsicht } from './daten/BeispielAnsicht'
 import { SicherungAnsicht, useSicherungen } from './daten/SicherungAnsicht'
+import { ProtokollAnsicht } from './daten/ProtokollAnsicht'
 import { dateienTeilbar, herunterladen, weitergeben } from './daten/teilen'
 import './daten/daten.css'
 import { nachOben, useTab } from '../komponenten/TabSeiten'
 
-type Unterseite = 'sync' | 'beispiel' | 'sicherung' | null
+type Unterseite = 'sync' | 'beispiel' | 'sicherung' | 'protokoll' | null
 
 const datumKurz = new Intl.DateTimeFormat('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' })
 
@@ -45,6 +46,7 @@ export function DatenAnsicht() {
   if (seite === 'sync') return <SyncAnsicht zurueck={() => setSeite(null)} />
   if (seite === 'sicherung') return <SicherungAnsicht zurueck={() => setSeite(null)} />
   if (seite === 'beispiel') return <BeispielAnsicht zurueck={() => setSeite(null)} />
+  if (seite === 'protokoll') return <ProtokollAnsicht zurueck={() => setSeite(null)} />
   return <Uebersicht oeffnen={setSeite} />
 }
 
@@ -259,7 +261,7 @@ function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
       await sichern('import', { bestand: aktuell.current })
       const n = await altdateiUebernehmen(await datei.text())
       await planerAusfuehren()
-      await neuLaden()
+      await neuLaden('Import')
       aenderungMelden()   // Synchronisierung soll davon erfahren
       setMeldung(`Aus der alten App übernommen: ${n.buchungen} Buchung(en), ${n.auftraege} Dauerauftrag/-aufträge, ${n.kategorien} Kategorie(n). Was schon da war, wurde erkannt und nicht verdoppelt.`)
     } catch (e) {
@@ -368,6 +370,10 @@ function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
         <Zeile onClick={() => oeffnen('sicherung')}>
           <span className="daten-aktion wachsen"><ArchiveRestore size={20} /> Lokale Sicherung</span>
           <span className="daten-wert">{sicherungen ? (sicherungen[0] ? zeitText(sicherungen[0].datum) : 'Noch keine') : ''}</span>
+          <ChevronRight size={18} className="daten-pfeil" />
+        </Zeile>
+        <Zeile onClick={() => oeffnen('protokoll')}>
+          <span className="daten-aktion wachsen"><History size={20} /> Änderungsprotokoll</span>
           <ChevronRight size={18} className="daten-pfeil" />
         </Zeile>
       </Sektion>

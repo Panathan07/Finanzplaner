@@ -173,7 +173,7 @@ async function einmalAbgleichen(): Promise<void> {
     const offen = geplant > 0
     await speicher.wertSetzen(S.offen, offen)
     // Übernommene Änderungen sofort anzeigen (planerAusfuehren lädt selbst neu)
-    if (ergebnis.lokalGeaendert && geplant === 0) await store.neuLaden()
+    if (ergebnis.lokalGeaendert && geplant === 0) await store.neuLaden('Abgleich')
     setzen({
       letzter: jetzt,
       offen,

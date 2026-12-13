@@ -12,6 +12,8 @@ import { leererBestand } from './arten'
 import { aenderungMelden, fehlerGrund, fehlerMelden } from './ereignisse'
 import type { Aenderung, Bestand } from './modelle'
 import * as speicher from './speicher'
+import { aenderungProtokollieren, unterschiedProtokollieren } from './protokoll'
+import type { Quelle } from '../logik/protokoll'
 
 let bestand: Bestand = leererBestand()
 /** Zählt jede Änderung – damit ein Neuladen keine gleichzeitige Änderung überschreibt */
@@ -49,7 +51,7 @@ function fehler(e: unknown) {
  * Änderungssatz sichern und anzeigen; `false`, wenn das Sichern fehlgeschlagen ist (Meldung erscheint).
  * Mit `rueckgaengig` (z. B. „Buchung gelöscht“) erscheint unten ein Hinweis mit „Rückgängig“.
  */
-export async function ausfuehren(a: Aenderung, rueckgaengig?: string): Promise<boolean> {
+export async function ausfuehren(a: Aenderung, rueckgaengig?: string, quelle: Quelle = 'Eingabe'): Promise<boolean> {
   if (istLeer(a)) return true
   try {
     await speicher.anwenden(a)
@@ -59,7 +61,8 @@ export async function ausfuehren(a: Aenderung, rueckgaengig?: string): Promise<b
   }
   const basis = bestand
   setzen(aenderungAnwenden(basis, a))
-  if (rueckgaengig) anbieten(rueckgaengig, () => ausfuehren(umkehren(basis, a)))
+  void aenderungProtokollieren(basis, a, quelle)
+  if (rueckgaengig) anbieten(rueckgaengig, () => ausfuehren(umkehren(basis, a), undefined, 'Rückgängig'))
   aenderungMelden()
   return true
 }
@@ -94,7 +97,7 @@ export function rueckgaengigAbonnieren(z: () => void): () => void {
 
 /** Nach einem Import o. Ä. (mehrere Schritte): „Rückgängig“ stellt den Stand `vorher` wieder her */
 export function rueckgaengigAnbieten(text: string, vorher: Bestand): void {
-  anbieten(text, () => ersetzen(vorher))
+  anbieten(text, () => ersetzen(vorher, 'Rückgängig'))
 }
 
 /** Letzte Änderung zurücknehmen; `false`, wenn das nicht (mehr) geht */
@@ -106,7 +109,7 @@ export async function rueckgaengigMachen(): Promise<boolean> {
 }
 
 /** Ganzen Bestand ersetzen (Import „Ersetzen“, Wiederherstellen) – meldet eine Änderung */
-export async function ersetzen(neu: Bestand): Promise<boolean> {
+export async function ersetzen(neu: Bestand, quelle: Quelle = 'Import'): Promise<boolean> {
   try {
     await speicher.bestandErsetzen(neu)
   } catch (e) {
@@ -114,21 +117,28 @@ export async function ersetzen(neu: Bestand): Promise<boolean> {
     await neuLaden()
     return false
   }
+  void unterschiedProtokollieren(bestand, neu, quelle)
   setzen(neu)
   aenderungMelden()
   return true
 }
 
 /** Stand neu aus dem Speicher lesen (nach Abgleich, Planer, Import) – meldet keine Änderung */
-export async function neuLaden(): Promise<void> {
+export async function neuLaden(quelle: Quelle = 'Neu geladen'): Promise<void> {
   for (let versuch = 0; versuch < 5; versuch++) {
     const vorher = version
     const b = await speicher.bestandLaden()
     // Kam während des Lesens eine Änderung dazu, noch einmal lesen (sonst wäre sie kurz unsichtbar)
     if (version === vorher) {
-      setzen(b)
+      geladen(b, quelle)
       return
     }
   }
-  setzen(await speicher.bestandLaden())
+  geladen(await speicher.bestandLaden(), quelle)
+}
+
+/** Neu gelesenen Stand anzeigen; was sich dabei geändert hat, kommt ins Protokoll */
+function geladen(b: Bestand, quelle: Quelle) {
+  void unterschiedProtokollieren(bestand, b, quelle)
+  setzen(b)
 }

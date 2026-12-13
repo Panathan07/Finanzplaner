@@ -13,7 +13,7 @@ export async function planerAusfuehren(stichtag = Date.now()): Promise<number> {
   const anzahl = neu.sichern?.buchungen?.length ?? 0
   if (anzahl === 0) return 0
   await anwenden(neu)   // Buchungen und Auftragsstand zusammen oder gar nicht
-  await neuLaden()      // gleich anzeigen
+  await neuLaden('Planer')      // gleich anzeigen
   return anzahl
 }
 
