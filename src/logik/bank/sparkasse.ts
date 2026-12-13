@@ -34,6 +34,21 @@ export interface BankDatei {
   fremdwaehrung: number
   /** Zeilennummern (wie in Excel), die nicht gelesen werden konnten */
   fehlerhafteZeilen: number[]
+  /** Beträge standen in Cent in der Datei („-4567“ statt „-45,67“) */
+  inCent: boolean
+}
+
+/** Ganzzahl ohne Komma/Punkt, z. B. „-4567“ oder „+ 120 EUR“ */
+const GANZZAHL = /^[+\-−]?\d+$/
+const ohneZusatz = (text: string) => text.replace(/€|EUR|\s/gi, '')
+
+/**
+ * Stehen die Beträge in Cent? Die Sparkasse schreibt Euro immer mit zwei Nachkommastellen („-12,00“).
+ * Hat also kein einziger Betrag ein Komma oder einen Punkt, sind es Cent.
+ */
+export function betraegeInCent(betraege: string[]): boolean {
+  const gefuellt = betraege.map(ohneZusatz).filter((b) => b !== '')
+  return gefuellt.length > 0 && gefuellt.every((b) => GANZZAHL.test(b))
 }
 
 const klein = (s: string) => s.trim().toLowerCase()
@@ -76,8 +91,14 @@ export function sparkasseLesen(text: string, jetzt: Zeitpunkt = Date.now()): Ban
   const iBlz = s('blz')
   const format = s('glaeubiger id', 'mandatsreferenz') !== null ? 'CAMT' : 'MT940'
 
-  const ergebnis: BankDatei = { format, umsaetze: [], vorgemerkt: 0, fremdwaehrung: 0, fehlerhafteZeilen: [] }
   const feld = (zeile: string[], i: number | null) => (i === null || i >= zeile.length ? '' : zeile[i].trim())
+  const inCent = betraegeInCent(tabelle.slice(kopfIndex + 1).map((z) => feld(z, iBetrag)))
+  const ergebnis: BankDatei = { format, umsaetze: [], vorgemerkt: 0, fremdwaehrung: 0, fehlerhafteZeilen: [], inCent }
+  const betragAus = (text: string): number | null => {
+    if (!inCent) return betragLesen(text)
+    const zahl = Number(ohneZusatz(text).replace('−', '-'))
+    return Number.isSafeInteger(zahl) ? zahl : null
+  }
 
   for (let r = kopfIndex + 1; r < tabelle.length; r++) {
     const zeile = tabelle[r]
@@ -86,7 +107,7 @@ export function sparkasseLesen(text: string, jetzt: Zeitpunkt = Date.now()): Ban
     const waehrung = feld(zeile, iWaehrung).toUpperCase()
     if (waehrung !== '' && waehrung !== 'EUR') { ergebnis.fremdwaehrung++; continue }
     const datum = datumLesen(feld(zeile, iTag), jetzt)
-    const betrag = betragLesen(feld(zeile, iBetrag))
+    const betrag = betragAus(feld(zeile, iBetrag))
     if (datum === null || betrag === null || betrag === 0) {
       ergebnis.fehlerhafteZeilen.push(r + 1)
       continue

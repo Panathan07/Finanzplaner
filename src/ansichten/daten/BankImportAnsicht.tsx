@@ -134,6 +134,7 @@ export function BankImportAnsicht({ datei, treffer, bestand, jetzt, schliessen, 
   if (vorschau.neueKategorien.length > 0) {
     hinweise.push(`Neu angelegt werden die Kategorien ${vorschau.neueKategorien.map((k) => `„${k.name}“`).join(', ')}.`)
   }
+  if (vorschau.inCent) hinweise.push('Die Beträge stehen in dieser Datei in Cent (z. B. „-4567“) und werden entsprechend umgerechnet (−45,67 €).')
   if (vorschau.vorgemerkt > 0) hinweise.push(`${vorschau.vorgemerkt} vorgemerkte Umsätze ausgelassen (kommen beim nächsten Export gebucht).`)
   if (vorschau.fremdwaehrung > 0) hinweise.push(`${vorschau.fremdwaehrung} Umsätze in fremder Währung ausgelassen.`)
   if (vorschau.fehlerhafteZeilen.length > 0) hinweise.push(`Nicht lesbar: Zeile ${vorschau.fehlerhafteZeilen.slice(0, 10).join(', ')}${vorschau.fehlerhafteZeilen.length > 10 ? ' …' : ''}.`)

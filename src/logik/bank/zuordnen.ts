@@ -91,6 +91,7 @@ export interface BankVorschau {
   vorgemerkt: number
   fremdwaehrung: number
   fehlerhafteZeilen: number[]
+  inCent: boolean
   /** vorhandene Daueraufträge (zum Zuordnen) */
   auftraege: Dauerauftrag[]
   /** vorhandene Buchungen aus Daueraufträgen, die noch keinem Umsatz zugeordnet sind */
@@ -440,6 +441,7 @@ export function bankVorschau(datei: BankDatei, bestand: Bestand, jetzt: Zeitpunk
     vorgemerkt: datei.vorgemerkt,
     fremdwaehrung: datei.fremdwaehrung,
     fehlerhafteZeilen: datei.fehlerhafteZeilen,
+    inCent: datei.inCent,
     auftraege: bestand.auftraege,
     auftragsBuchungen: ausAuftraegen.filter((b) => !genutzt.has(b.kennung)),
     konten: ctx.konten,

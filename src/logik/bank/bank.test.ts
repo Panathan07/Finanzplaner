@@ -3,7 +3,7 @@ import { standardKategorien } from '../kategorien'
 import { GIROKONTO, type Buchung, type Dauerauftrag, type Konto } from '../../daten/modelle'
 import { neuesKonto } from '../konten'
 import { erkennungMerken, kontenErkennen } from './erkennung'
-import { istSparkasseExport, sparkasseLesen } from './sparkasse'
+import { betraegeInCent, istSparkasseExport, sparkasseLesen } from './sparkasse'
 import { notizFuer, persoenlichesEntfernen, titelFuer } from './bereinigen'
 import {
   aboMoeglich, auftragZuordnen, bankUebernehmen, bankVorschau, neuenAuftragSetzen, passendeAuftraege, rhythmusSchaetzen,
@@ -56,6 +56,20 @@ describe('Sparkasse-Export lesen', () => {
     const d = sparkasseLesen(mt, jetzt)
     expect(d.format).toBe('MT940')
     expect(d.umsaetze[0]).toMatchObject({ betrag: -2990, gegenseite: 'Fitnessclub' })
+  })
+
+  it('erkennt Beträge in Cent (auch mit Spalte „Kategorie“)', () => {
+    const kopf = KOPF + ';"Kategorie"'
+    const mit = (betrag: string) => zeile('03.11.26', 'LASTSCHRIFT', 'Einkauf', 'Supermarkt', betrag) + ';"Lebensmittel"'
+    const cent = sparkasseLesen([kopf, mit('-4567'), mit('245000'), mit('-350')].join('\n'), jetzt)
+    expect(cent.inCent).toBe(true)
+    expect(cent.umsaetze.map((u) => u.betrag)).toEqual([-4567, 245000, -350])
+    // Euro-Datei bleibt Euro – auch mit einzelnen ganzen Beträgen
+    const euro = sparkasseLesen([kopf, mit('-45,67'), mit('-12'), mit('2.450,00')].join('\n'), jetzt)
+    expect(euro.inCent).toBe(false)
+    expect(euro.umsaetze.map((u) => u.betrag)).toEqual([-4567, -1200, 245000])
+    expect(betraegeInCent(['', '-12 EUR', '+300'])).toBe(true)
+    expect(betraegeInCent(['', ''])).toBe(false)
   })
 })
 
@@ -365,7 +379,7 @@ describe('Konten beim Import', () => {
 })
 
 describe('Konten der Datei', () => {
-  const datei = (nummern: string[]) => ({ format: 'CAMT' as const, vorgemerkt: 0, fremdwaehrung: 0, fehlerhafteZeilen: [],
+  const datei = (nummern: string[]) => ({ format: 'CAMT' as const, vorgemerkt: 0, fremdwaehrung: 0, fehlerhafteZeilen: [], inCent: false,
     umsaetze: nummern.map((n) => ({ datum: 0, betrag: -100, gegenseite: '', zweck: '', buchungstext: '', auftragskonto: n })) })
 
   it('gruppiert nach Auftragskonto und wählt vor', () => {
