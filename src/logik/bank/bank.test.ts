@@ -7,10 +7,10 @@ import { betraegeInCent, istSparkasseExport, sparkasseLesen } from './sparkasse'
 import { bezeichnungFuer, notizFuer, persoenlichesEntfernen, titelFuer } from './bereinigen'
 import {
   aboMoeglich, auftragZuordnen, bankUebernehmen, bankVorschau, neuenAuftragSetzen, passendeAuftraege, rhythmusSchaetzen,
-  auszuege, namenGelernt, startWahl, titelSetzen, umbuchungSetzen, umbuchungsZiele, type KontoKontext,
+  auszuege, bankStandardErgaenzen, kategorieFuer, namenGelernt, startWahl, titelSetzen, umbuchungSetzen, umbuchungsZiele, type KontoKontext,
 } from './zuordnen'
 import { faelligeBuchungen } from '../planer'
-import { normalisiert } from '../vorschlag'
+import { normalisiert, verlaufAus } from '../vorschlag'
 
 // Erfundene Daten im Format „CSV-CAMT V2“ (alle IBANs/Namen ausgedacht)
 const KOPF = '"Auftragskonto";"Buchungstag";"Valutadatum";"Buchungstext";"Verwendungszweck";"Glaeubiger ID";"Mandatsreferenz";"Kundenreferenz (End-to-End)";"Sammlerreferenz";"Lastschrift Ursprungsbetrag";"Auslagenersatz Ruecklastschrift";"Beguenstigter/Zahlungspflichtiger";"Kontonummer/IBAN";"BIC (SWIFT-Code)";"Betrag";"Waehrung";"Info"'
@@ -501,5 +501,39 @@ describe('Funde aus dem 3-Monats-Testauszug', () => {
       zeile('07.11.26', 'FOLGELASTSCHRIFT', '1041234567890 PP.1234.PP . Sony Interactive Entertainment Network Europe Limited, Ihr Einkauf bei Sony Interactive Entertainment Network Europe Limited', 'PayPal Europe S.a.r.l. et Cie S.C.A', '-79,99'),
     )
     expect(v.posten.map((p) => [p.buchung.titel, p.buchung.kategorie])).toEqual([['FitX', 'Freizeit'], ['GameStop', 'Freizeit'], ['PlayStation', 'Freizeit']])
+  })
+})
+
+describe('Name der Gegenseite geht vor Verwendungszweck', () => {
+  const kat = bankStandardErgaenzen(standardKategorien()).liste
+  const pruefen = (gegenseite: string, zweck: string, buchungstext: string, betrag: number) => {
+    const { titel } = bezeichnungFuer({ gegenseite, zweck, buchungstext, betrag })
+    const notiz = notizFuer(zweck, titel)
+    const { kategorie } = kategorieFuer(titel, notiz, buchungstext, betrag < 0 ? 'Ausgabe' : 'Einnahme', verlaufAus([], jetzt), kat)
+    return { titel, notiz, kategorie }
+  }
+
+  it('nimmt den Namen, der Verwendungszweck wird Notiz', () => {
+    expect(pruefen('Anna Beispiel', 'Pizza Abend', 'GUTSCHR. UEBERWEISUNG', 1500)).toMatchObject({ titel: 'Anna Beispiel', notiz: 'Pizza Abend' })
+    expect(pruefen('Stadtwerke Beispielstadt GmbH', 'Abschlag Strom 11/2026', 'FOLGELASTSCHRIFT', -5800))
+      .toEqual({ titel: 'Stadtwerke Beispielstadt', notiz: 'Abschlag Strom', kategorie: 'Nebenkosten' })
+  })
+
+  it('auch bei Dividenden: Name als Bezeichnung, Wertpapier in der Notiz (ohne ISIN), Kategorie Zinsen & Dividenden', () => {
+    expect(pruefen('S Broker AG & Co. KG', 'Dividende SAP SE ISIN DE0007164600 10 Stk', 'GUTSCHRIFT', 1870))
+      .toEqual({ titel: 'S Broker', notiz: 'Dividende SAP 10 Stk', kategorie: 'Zinsen & Dividenden' })
+    expect(pruefen('Deutsche WertpapierService Bank AG', 'Ertragsgutschrift iShares Core MSCI World ISIN IE00B4L5Y983', 'WERTPAPIERE', 1234))
+      .toEqual({ titel: 'Deutsche WertpapierService Bank', notiz: 'Ertragsgutschrift iShares Core MSCI World', kategorie: 'Zinsen & Dividenden' })
+    expect(pruefen('Max Beispiel', 'Dividende Apple Inc WKN 865985', 'GUTSCHRIFT', 312))
+      .toMatchObject({ titel: 'Max Beispiel', kategorie: 'Zinsen & Dividenden' })
+  })
+
+  it('ohne Namen kommt die Bezeichnung aus dem Verwendungszweck', () => {
+    expect(pruefen('', 'Dividende Allianz SE ISIN DE0008404005', 'WERTPAPIERE', 2210))
+      .toMatchObject({ titel: 'Dividende Allianz SE', kategorie: 'Zinsen & Dividenden' })
+  })
+
+  it('eine Gutschrift ist weiter eine Erstattung', () => {
+    expect(pruefen('Beispiel Versand GmbH', 'Gutschrift Retoure Bestellung', 'GUTSCHRIFT', 2999).kategorie).toBe('Erstattung')
   })
 })

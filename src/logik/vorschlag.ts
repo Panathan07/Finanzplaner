@@ -352,7 +352,8 @@ reisekosten,fahrtkostenerstattung,spesen,kaution,mietkaution,versicherungsleistu
 fluggastrechte,nebenkostenguthaben,guthaben
 `),  // SF: arrow.uturn.backward.circle
   thema("Zinsen & Dividenden", 'Einnahme', 'percent', "zinsen,dividenden,kapitalerträge,investitionen",
-    `zinsen,zins,dividende,dividenden,ausschüttung,etf,tagesgeld,festgeld,kapitalertrag,kursgewinn,aktienverkauf,krypto`),  // SF: percent
+    `zinsen,zins,dividende,dividenden,ausschüttung,etf,tagesgeld,festgeld,kapitalertrag,kursgewinn,aktienverkauf,krypto,
+ertragsgutschrift,dividendengutschrift,ertragsausschüttung,erträgnisgutschrift,ertrag`),  // SF: percent
   thema("Zuschüsse", 'Einnahme', 'landmark', "förderung,unterstützung,sozialleistungen,staatliche leistungen",
     `bafög,kindergeld,wohngeld,stipendium,deutschlandstipendium,unterhalt,elterngeld,mutterschaftsgeld,krankengeld,
 arbeitslosengeld,alg,bürgergeld,grundsicherung,sozialhilfe,jobcenter,arbeitsagentur,familienkasse,

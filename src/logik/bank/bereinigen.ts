@@ -18,7 +18,7 @@ const NUMMER_WOERTER = [
   'vers\\.?-?nr\\.?', 'policen?-?nr\\.?', 'zahlungsreferenz', 'referenz', 'ref\\.?', 'tan', 'terminal', 'trx',
   'transaktion', 'folgenr\\.?', 'folge-?nr\\.?', 'verfalld\\.?', 'karte\\s*\\d?', 'debitk\\.?\\s*\\d?', 'kartennr\\.?',
   'iban:?', 'bic:?', 'blz:?', 'konto:?', 'kto\\.?:?', 'gläubiger-?id:?', 'glaeubiger-?id:?', 'mandat:?', 'mandatsref\\.?:?',
-  'end-to-end-ref\\.?:?', 'e2e:?', 'id:?', 'personal-?nr\\.?', 'mitgl(?:ieds)?\\.?-?nr\\.?',
+  'end-to-end-ref\\.?:?', 'e2e:?', 'id:?', 'personal-?nr\\.?', 'isin:?', 'wkn:?', 'mitgl(?:ieds)?\\.?-?nr\\.?',
 ]
 
 /**
@@ -53,7 +53,7 @@ export function persoenlichesEntfernen(text: string): string {
   t = t.replace(/\b(?:karte|debitk\.?)\s*\d\b/gi, ' ')
 
   // Übrig gebliebene Stichwörter ohne Nummer („IBAN:“, „BIC:“)
-  t = t.replace(/\b(?:IBAN|BIC|BLZ|SWIFT|Mandatsref\.?|Gl(?:ä|ae)ubiger-?ID)\b:?/gi, ' ')
+  t = t.replace(/\b(?:IBAN|BIC|BLZ|SWIFT|ISIN|WKN|Mandatsref\.?|Gl(?:ä|ae)ubiger-?ID)\b:?/gi, ' ')
 
   // Kartenhinweise ohne Nummer
   t = t.replace(/\b(?:girocard|maestro|v ?pay|visa debit|debit ?mastercard|kontaktlos|nfc|apple ?pay|google ?pay)\b/gi, ' ')

@@ -153,7 +153,7 @@ export function bankStandardErgaenzen(kategorien: readonly Kategorie[]): { liste
 const BUCHUNGSTEXT: [RegExp, string][] = [
   [/bargeld|geldautomat|auszahlung/i, 'Bargeld'],
   [/entgelt|abschluss|kontof|geb[üu]hr/i, 'Steuern & Gebühren'],
-  [/zins/i, 'Zinsen & Dividenden'],
+  [/zins|dividende|ertrag|aussch[üu]ttung|wertpapier/i, 'Zinsen & Dividenden'],
   [/lohn|gehalt|bez[üu]ge/i, 'Gehalt'],
   [/rente/i, 'Rente'],
 ]
