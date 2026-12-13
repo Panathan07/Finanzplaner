@@ -5,11 +5,11 @@
 import { useState } from 'react'
 import { useDaten } from '../../daten/DatenKontext'
 import type { Bewertung, Konto } from '../../daten/modelle'
-import { betragBereinigen } from '../../logik/betrag'
 import { ausIsoTag, isoTag, tagesAnfang } from '../../logik/datum'
 import { bewertungSetzen, stueckAusText, wertpapiereVon, wertpapierWert } from '../../logik/depot'
 import { euro } from '../../logik/geld'
 import { Feld } from '../../komponenten/Felder'
+import { BetragFeld } from '../../komponenten/Eingaben'
 import { Sektion } from '../../komponenten/Liste'
 import { Sheet } from '../../komponenten/Sheet'
 import { standAusText } from './KontoFormular'
@@ -58,16 +58,16 @@ export function WertEintragen({ depot, nur, schliessen }: { depot: Konto; nur?: 
       {zeilen.map((z, i) => (
         <Sektion key={z.w.kennung} titel={z.w.name} fuss={i === zeilen.length - 1 ? 'Stück sind optional – mit ihnen schätzt die App die Stückzahl künftiger Sparraten und kann den Einstand nach FIFO rechnen.' : undefined}>
           <Feld titel="Wert">
-            <span className="konto-betrag">
-              <input className="zahl konto-betrag-eingabe" inputMode="decimal" aria-label={`Wert ${z.w.name}`} autoFocus={i === 0}
-                placeholder={`≈ ${euro(z.jetzt.wert).replace(/\s?€/, '')}`}
-                value={z.wertText} onChange={(e) => setWerte({ ...werte, [z.w.kennung]: betragBereinigen(e.target.value) })} />
-              <span className="zweit">€</span>
-            </span>
+            <BetragFeld
+              wert={z.wertText} setzen={(t) => setWerte({ ...werte, [z.w.kennung]: t })} label={`Wert ${z.w.name}`} autoFocus={i === 0}
+              placeholder={`≈ ${euro(z.jetzt.wert).replace(/\s?€/, '')}`}
+            />
           </Feld>
           <Feld titel="Stück">
-            <input className="zahl konto-betrag-eingabe" inputMode="decimal" aria-label={`Stück ${z.w.name}`} placeholder="optional"
-              value={z.stueckTextFeld} onChange={(e) => setStueck({ ...stueck, [z.w.kennung]: e.target.value.replace(/[^0-9,.]/g, '') })} />
+            <BetragFeld
+              wert={z.stueckTextFeld} setzen={(t) => setStueck({ ...stueck, [z.w.kennung]: t })} label={`Stück ${z.w.name}`}
+              art="dezimal" einheit={null} placeholder="optional"
+            />
           </Feld>
           {z.falsch && <div className="zeile klein rot">Bitte eine gültige Zahl eingeben.</div>}
         </Sektion>

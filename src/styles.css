@@ -345,10 +345,21 @@ body.blatt-offen .seiten, body.blatt-offen .seite { overflow: hidden; }
 
 .link { color: var(--akzent); }
 .link:disabled { color: var(--text-zweit); opacity: 0.6; cursor: default; }
+/* Runder Symbol-Knopf (Plus im Kopf, Löschen in Listen) – vor .rot, damit „knopf-symbol rot“ rot ist */
+.knopf-symbol {
+  display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 50%; color: var(--akzent);
+}
+.knopf-symbol:active { background: var(--trenner); }
+/* Text-Knopf im Kopf („Bearbeiten“, „Fertig“) */
+.kopf-knopf-text { font-size: 17px; padding: 6px 0; white-space: nowrap; animation: einblenden 0.25s ease-out; }
 .fett { font-weight: 600; }
 .rot { color: var(--rot); }
 .gruen { color: var(--gruen); }
 .akzent { color: var(--akzent); }
+.orange { color: #ff9500; }
+.blass { opacity: 0.7; }
+/* Farbpunkt vor einem Namen (Farbe per style) */
+.punkt { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .sparquote { font-weight: 500; }
 .zweit { color: var(--text-zweit); }
 .klein { font-size: 13px; }
@@ -405,6 +416,19 @@ textarea.eingabe { resize: vertical; min-height: 60px; }
 .zeilen-knopf.rot { color: var(--rot); }
 .zeilen-knopf.rot-voll { background: var(--rot); color: #fff; font-weight: 600; }
 .zeilen-knopf:disabled { color: var(--text-zweit); opacity: 0.6; cursor: default; }
+.zeilen-knopf svg { margin-right: 6px; }
+
+/* Betrag/Zahl rechts im Feld mit Einheit (komponenten/Eingaben › BetragFeld) */
+.betrag-feld { display: inline-flex; align-items: baseline; gap: 4px; justify-content: flex-end; }
+.betrag-feld-eingabe {
+  width: 8.5em; border: 0; outline: 0; background: transparent; padding: 0; font-size: 17px; text-align: right; color: var(--text);
+}
+
+/* Verlaufsdiagramm (komponenten/diagramme) */
+.verlauf-diagramm { display: block; width: 100%; height: auto; overflow: visible; }
+.verlauf-gitter { stroke: var(--trenner); stroke-width: 1; }
+.verlauf-null { stroke: var(--text-zweit); stroke-width: 1; stroke-dasharray: 2 3; }
+.verlauf-text { fill: var(--text-zweit); font-size: 10px; font-variant-numeric: tabular-nums; }
 
 /* ---------- Formular-Blatt (Sheet) ---------- */
 

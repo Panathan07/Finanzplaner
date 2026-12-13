@@ -1,6 +1,5 @@
 /* Monatsansicht, Buchungsformular, Vorlagen – ergänzt styles.css */
 
-.akzent { color: var(--akzent); }
 .mit-symbol { display: inline-flex; align-items: center; gap: 5px; }
 .einblenden-kurz { animation: einblenden 0.25s ease-out; }
 .seite-hinein { animation: von-rechts 0.25s ease-out; }
@@ -18,7 +17,6 @@
 }
 .kopf-knopf:disabled { color: var(--text-zweit); opacity: 0.5; cursor: default; }
 .kopf-knopf:not(:disabled):active { opacity: 0.5; }
-.kopf-knopf-text { font-size: 17px; white-space: nowrap; animation: einblenden 0.25s ease-out; }
 
 /* ---------- Monatswähler & Zusammenfassung ---------- */
 
@@ -70,7 +68,6 @@
 .buchung-zeile { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; }
 .buchung-titel { display: flex; align-items: center; gap: 4px; min-width: 0; }
 .buchung-betrag { flex: none; white-space: nowrap; }
-.blass { opacity: 0.7; }
 .monat-geplant-symbol { border: 1px dashed; }
 button.zeile:disabled { cursor: default; }
 
@@ -181,6 +178,5 @@ button.zeile:disabled { cursor: default; }
 .monat-wischbereich { touch-action: pan-y; }
 
 /* Depot-Felder im Buchungsformular */
-.feld-zahl { border: 0; outline: 0; background: transparent; padding: 0; font-size: 17px; text-align: right; color: var(--text); width: 7em; }
 .feld-titel-wahl { border: 0; background: transparent; font: inherit; color: var(--text); padding: 0; }
 .gespart-aufteilung { margin-top: -6px; text-align: right; }

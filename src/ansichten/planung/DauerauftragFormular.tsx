@@ -18,6 +18,7 @@ import {
 import { Sheet } from '../../komponenten/Sheet'
 import { Dialog } from '../../komponenten/Dialog'
 import { Feld, Schalter, Segmente, ZeilenKnopf } from '../../komponenten/Felder'
+import { KontoWahl, WertpapierWahl } from '../../komponenten/Eingaben'
 import { Sektion } from '../../komponenten/Liste'
 import { KategorieSymbol, findeKategorie } from '../../komponenten/KategorieSymbol'
 import { LadeAnzeige, zeichnenLassen } from '../../komponenten/LadeAnzeige'
@@ -197,24 +198,9 @@ function Formular({ auftrag, schliessen, vorlage: fuellung }: { auftrag: Dauerau
         </div>
         {umbuchung ? (
           <>
-            <Feld titel="Von">
-              <select value={konto} aria-label="Von Konto" onChange={(e) => setKonto(e.target.value)}>
-                {konten.map((k) => <option key={k.kennung} value={k.kennung}>{k.name}</option>)}
-              </select>
-            </Feld>
-            <Feld titel="Nach">
-              <select value={gegenkonto} aria-label="Nach Konto" onChange={(e) => setGegenkonto(e.target.value)}>
-                {konten.map((k) => <option key={k.kennung} value={k.kennung}>{k.name}</option>)}
-              </select>
-            </Feld>
-            {papiere.length > 0 && (
-              <Feld titel="Wertpapier">
-                <select value={papier ?? ''} aria-label="Wertpapier" onChange={(e) => setWertpapier(e.target.value || null)}>
-                  <option value="">Ohne Zuordnung</option>
-                  {papiere.map((w) => <option key={w.kennung} value={w.kennung}>{w.name}</option>)}
-                </select>
-              </Feld>
-            )}
+            <KontoWahl titel="Von" label="Von Konto" wert={konto} setzen={setKonto} konten={konten} />
+            <KontoWahl titel="Nach" label="Nach Konto" wert={gegenkonto} setzen={setGegenkonto} konten={konten} />
+            {papiere.length > 0 && <WertpapierWahl papiere={papiere} wert={papier} setzen={setWertpapier} />}
             {umbuchungUngueltig && <div className="zeile klein rot">Bitte zwei verschiedene Konten wählen.</div>}
           </>
         ) : (
@@ -225,13 +211,7 @@ function Formular({ auftrag, schliessen, vorlage: fuellung }: { auftrag: Dauerau
                 {optionen.map((k) => <option key={k} value={k}>{k}</option>)}
               </select>
             </Feld>
-            {mehrereKonten && (
-              <Feld titel="Konto">
-                <select value={konto} aria-label="Konto" onChange={(e) => setKonto(e.target.value)}>
-                  {konten.map((k) => <option key={k.kennung} value={k.kennung}>{k.name}</option>)}
-                </select>
-              </Feld>
-            )}
+            {mehrereKonten && <KontoWahl titel="Konto" label="Konto" wert={konto} setzen={setKonto} konten={konten} />}
           </>
         )}
         <div className="zeile">

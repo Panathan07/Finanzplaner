@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { Repeat } from 'lucide-react'
 import { GIROKONTO, istUmbuchung, type BuchungsTyp, type Einheit, type Konto, type Zeitpunkt } from '../../daten/modelle'
 import type { Bestand } from '../../daten/modelle'
-import { betragBereinigen } from '../../logik/betrag'
 import { euro, type Cent } from '../../logik/geld'
 import { einheitText, passendeVorlage, rhythmusVorlagen } from '../../logik/planer'
 import { kontoListe, kontoName, neuesKonto } from '../../logik/konten'
@@ -15,6 +14,7 @@ import {
 } from '../../logik/bank/zuordnen'
 import { KategorieSymbol, symbolFuer } from '../../komponenten/KategorieSymbol'
 import { Feld, Schalter } from '../../komponenten/Felder'
+import { BetragFeld } from '../../komponenten/Eingaben'
 import { standAusText } from '../vermoegen/KontoFormular'
 import { Sektion } from '../../komponenten/Liste'
 import { Sheet } from '../../komponenten/Sheet'
@@ -239,18 +239,10 @@ export function BankImportAnsicht({ datei, treffer, bestand, jetzt, schliessen, 
                     </select>
                   </div>
                   <Feld titel="Stand laut Bank heute">
-                    <span className="konto-betrag">
-                      <input
-                        className="zahl konto-betrag-eingabe" inputMode="decimal" placeholder="optional" aria-label="Stand laut Bank"
-                        value={standTexte[a.nummer] ?? ''}
-                        onChange={(e) => {
-                          const roh = e.target.value
-                          const minus = /^\s*[-−]/.test(roh) ? '-' : ''
-                          setStandTexte((alt) => ({ ...alt, [a.nummer]: minus + betragBereinigen(roh) }))
-                        }}
-                      />
-                      <span className="zweit">€</span>
-                    </span>
+                    <BetragFeld
+                      wert={standTexte[a.nummer] ?? ''} setzen={(t) => setStandTexte((alt) => ({ ...alt, [a.nummer]: t }))}
+                      label="Stand laut Bank" art="vorzeichen" placeholder="optional"
+                    />
                   </Feld>
                 </div>
               )

@@ -3,13 +3,13 @@ import { useMemo, useState } from 'react'
 import { Scale } from 'lucide-react'
 import { useDaten } from '../../daten/DatenKontext'
 import { FALLBACK, neueKennung, type Buchung, type Konto } from '../../daten/modelle'
-import { betragBereinigen } from '../../logik/betrag'
 import { ausIsoTag, isoTag, monatsAnfang, tagesAnfang } from '../../logik/datum'
 import { euro } from '../../logik/geld'
 import {
   ART_SYMBOL, ertraege, istSparkonto, kontostand, mitStand, monatsRate, prognose, sparziel, standVerlauf, wirkung,
 } from '../../logik/konten'
 import { Feld, Schalter, Segmente, ZeilenKnopf } from '../../komponenten/Felder'
+import { BetragFeld } from '../../komponenten/Eingaben'
 import { KategorieSymbol } from '../../komponenten/KategorieSymbol'
 import { Kopf, Sektion, Zeile } from '../../komponenten/Liste'
 import { Sheet } from '../../komponenten/Sheet'
@@ -195,12 +195,7 @@ function KontostandPruefen({ konto, schliessen }: { konto: Konto; schliessen: ()
     <Sheet titel="Kontostand prüfen" offen schliessen={schliessen}>
       <Sektion fuss="Den Stand laut Bank (oder im Portemonnaie) eingeben – die App vergleicht ihn mit ihrem Stand.">
         <Feld titel="Stand laut Bank">
-          <span className="konto-betrag">
-            {minus && <span className="rot">−</span>}
-            <input className="zahl konto-betrag-eingabe" inputMode="decimal" placeholder="0,00" aria-label="Echter Kontostand" autoFocus
-              value={text} onChange={(e) => setText(betragBereinigen(e.target.value))} />
-            <span className="zweit">€</span>
-          </span>
+          <BetragFeld wert={text} setzen={setText} label="Echter Kontostand" placeholder="0,00" minus={minus} autoFocus />
         </Feld>
         {konto.art === 'giro' && <Schalter titel="Im Minus (Dispo)" an={minus} setzen={setMinus} />}
         <Feld titel="Am">

@@ -4,12 +4,13 @@ import { Archive, ArchiveRestore, Trash } from 'lucide-react'
 import { useDaten } from '../../daten/DatenKontext'
 import { wertpapierLoeschen } from '../../anwendung/depot'
 import type { Konto, Wertpapier, WertpapierArt } from '../../daten/modelle'
-import { betragBereinigen, betragFuerFeld } from '../../logik/betrag'
+import { betragFuerFeld } from '../../logik/betrag'
 import { ausIsoTag, isoTag, tagesAnfang } from '../../logik/datum'
 import { ART_NAMEN, isinGueltig, neuesWertpapier, stueckAusText, stueckText } from '../../logik/depot'
 import { centAusText } from '../../logik/geld'
 import { Dialog } from '../../komponenten/Dialog'
 import { Feld, Schalter, ZeilenKnopf } from '../../komponenten/Felder'
+import { BetragFeld } from '../../komponenten/Eingaben'
 import { Sektion, Zeile } from '../../komponenten/Liste'
 import { Sheet } from '../../komponenten/Sheet'
 
@@ -125,15 +126,10 @@ export function WertpapierFormular({ depot, papier, schliessen, angelegt, geloes
         {vorherAn && (
           <>
             <Feld titel="Eingezahlt">
-              <span className="konto-betrag">
-                <input className="zahl konto-betrag-eingabe" inputMode="decimal" placeholder="0,00" aria-label="Vorher eingezahlt"
-                  value={vorherText} onChange={(e) => setVorherText(betragBereinigen(e.target.value))} />
-                <span className="zweit">€</span>
-              </span>
+              <BetragFeld wert={vorherText} setzen={setVorherText} label="Vorher eingezahlt" placeholder="0,00" />
             </Feld>
             <Feld titel="Stück (optional)">
-              <input className="zahl konto-betrag-eingabe" inputMode="decimal" placeholder="z. B. 12,5" aria-label="Vorher Stück"
-                value={vorherStueck} onChange={(e) => setVorherStueck(e.target.value.replace(/[^0-9,.]/g, ''))} />
+              <BetragFeld wert={vorherStueck} setzen={setVorherStueck} label="Vorher Stück" art="dezimal" einheit={null} placeholder="z. B. 12,5" />
             </Feld>
             <Feld titel="Stand am">
               <input type="date" value={isoTag(vorherDatum)} max={isoTag(heute)}

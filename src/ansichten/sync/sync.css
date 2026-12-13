@@ -12,8 +12,6 @@
 .sync-ok { color: var(--gruen); }
 .sync-fehler svg, .sync-ok svg { flex: none; margin-top: 1px; }
 
-.zeilen-knopf svg { margin-right: 6px; }
-
 @keyframes sync-drehen { to { transform: rotate(360deg); } }
 .sync-dreht { animation: sync-drehen 1s linear infinite; }
 

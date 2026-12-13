@@ -3,12 +3,13 @@ import { useMemo, useState } from 'react'
 import { Archive, ArchiveRestore, Trash } from 'lucide-react'
 import { useDaten } from '../../daten/DatenKontext'
 import { BARGELD, GIROKONTO, istUmbuchung, kontoVon, type Konto, type KontoArt } from '../../daten/modelle'
-import { betragBereinigen, betragFuerFeld } from '../../logik/betrag'
+import { betragFuerFeld } from '../../logik/betrag'
 import { ausIsoTag, isoTag, tagesAnfang } from '../../logik/datum'
 import { centAusText, type Cent } from '../../logik/geld'
 import { ART_TITEL, kontostand, mitStand, neuesKonto } from '../../logik/konten'
 import { Dialog } from '../../komponenten/Dialog'
 import { Feld, Schalter, Segmente, ZeilenKnopf } from '../../komponenten/Felder'
+import { BetragFeld } from '../../komponenten/Eingaben'
 import { Sektion, Zeile } from '../../komponenten/Liste'
 import { Sheet } from '../../komponenten/Sheet'
 
@@ -130,18 +131,7 @@ export function KontoFormular({ konto, art: startArt, schliessen, angelegt }: {
           : 'Der Stand laut Bank. Frühere und spätere Stände rechnet die App aus deinen Buchungen. Leer lassen, wenn du ihn nicht weißt.'}
       >
         <Feld titel="Stand">
-          <span className="konto-betrag">
-            {minus && <span className="rot">−</span>}
-            <input
-              className="zahl konto-betrag-eingabe"
-              inputMode="decimal"
-              placeholder="0,00"
-              aria-label="Kontostand"
-              value={standText}
-              onChange={(e) => setStandText(betragBereinigen(e.target.value))}
-            />
-            <span className="zweit">€</span>
-          </span>
+          <BetragFeld wert={standText} setzen={setStandText} label="Kontostand" placeholder="0,00" minus={minus} />
         </Feld>
         {art === 'giro' && <Schalter titel="Im Minus (Dispo)" an={minus} setzen={setMinus} />}
         <Feld titel="Stand am">
@@ -153,11 +143,7 @@ export function KontoFormular({ konto, art: startArt, schliessen, angelegt }: {
       {art === 'tagesgeld' && (
         <Sektion fuss="Nur für die Prognose im Konto – eine Schätzung mit deinem Zinssatz. Zinssätze können sich jederzeit ändern.">
           <Feld titel="Zinssatz p. a.">
-            <span className="konto-betrag">
-              <input className="zahl konto-betrag-eingabe" inputMode="decimal" placeholder="z. B. 2,5" aria-label="Zinssatz"
-                value={zins} onChange={(e) => setZins(e.target.value.replace(/[^0-9,.]/g, ''))} />
-              <span className="zweit">%</span>
-            </span>
+            <BetragFeld wert={zins} setzen={setZins} label="Zinssatz" art="dezimal" einheit="%" placeholder="z. B. 2,5" />
           </Feld>
         </Sektion>
       )}
@@ -168,11 +154,7 @@ export function KontoFormular({ konto, art: startArt, schliessen, angelegt }: {
           {zielAn && (
             <>
               <Feld titel="Ziel">
-                <span className="konto-betrag">
-                  <input className="zahl konto-betrag-eingabe" inputMode="decimal" placeholder="5.000" aria-label="Sparziel"
-                    value={zielText} onChange={(e) => setZielText(betragBereinigen(e.target.value))} />
-                  <span className="zweit">€</span>
-                </span>
+                <BetragFeld wert={zielText} setzen={setZielText} label="Sparziel" placeholder="5.000" />
               </Feld>
               <Schalter titel="Bis zu einem Datum" an={zielDatumAn} setzen={setZielDatumAn} />
               {zielDatumAn && (

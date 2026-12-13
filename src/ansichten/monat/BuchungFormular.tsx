@@ -25,7 +25,8 @@ import { Sheet } from '../../komponenten/Sheet'
 import { KategorieAuswahl, standardKategorie } from './KategorieAuswahl'
 import { VorlagenLeiste } from './Vorlagen'
 import { planVon, useWiederholung, WiederholungFelder } from './Wiederholung'
-import { DepotFelder, WertpapierWahl } from './DepotFelder'
+import { DepotFelder } from './DepotFelder'
+import { KontoWahl, WertpapierWahl } from '../../komponenten/Eingaben'
 import { alsVorlage, tagSetzen, vorlagenSortiert } from '../../logik/monatHilfen'
 import './monat.css'
 
@@ -350,16 +351,8 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
       >
         {umbuchung ? (
           <>
-            <Feld titel="Von">
-              <select value={konto} aria-label="Von Konto" onChange={(e) => setKonto(e.target.value)}>
-                {konten.map((k) => <option key={k.kennung} value={k.kennung}>{k.name}</option>)}
-              </select>
-            </Feld>
-            <Feld titel="Nach">
-              <select value={gegenkonto} aria-label="Nach Konto" onChange={(e) => setGegenkonto(e.target.value)}>
-                {konten.map((k) => <option key={k.kennung} value={k.kennung}>{k.name}</option>)}
-              </select>
-            </Feld>
+            <KontoWahl titel="Von" label="Von Konto" wert={konto} setzen={setKonto} konten={konten} />
+            <KontoWahl titel="Nach" label="Nach Konto" wert={gegenkonto} setzen={setGegenkonto} konten={konten} />
             {papiere.length > 0 && <WertpapierWahl papiere={papiere} wert={papier} setzen={setWertpapier} />}
             <DepotFelder
               stueckZeigen={depot !== null && papier !== null} verkauf={verkauf}
@@ -371,13 +364,7 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
           <>
             <KategorieAuswahl typ={typ} kategorie={kategorie} setzen={kategorieWaehlen} />
             {dividende && papiere.length > 0 && <WertpapierWahl papiere={papiere} wert={papier} setzen={setWertpapier} leer="Keins" />}
-            {mehrereKonten && (
-              <Feld titel="Konto">
-                <select value={konto} aria-label="Konto" onChange={(e) => setKonto(e.target.value)}>
-                  {konten.map((k) => <option key={k.kennung} value={k.kennung}>{k.name}</option>)}
-                </select>
-              </Feld>
-            )}
+            {mehrereKonten && <KontoWahl titel="Konto" label="Konto" wert={konto} setzen={setKonto} konten={konten} />}
           </>
         )}
         {!umbuchung && neuVorschlag && (

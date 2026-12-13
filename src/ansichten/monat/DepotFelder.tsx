@@ -1,22 +1,6 @@
 /** Depot-Angaben im Buchungsformular: Wertpapier, Stück und – beim Verkauf – Gewinn oder Verlust (alles optional) */
-import { betragBereinigen } from '../../logik/betrag'
+import { BetragFeld } from '../../komponenten/Eingaben'
 import { Feld } from '../../komponenten/Felder'
-
-export function WertpapierWahl({ papiere, wert, setzen, leer = 'Ohne Zuordnung' }: {
-  papiere: { kennung: string; name: string }[]
-  wert: string | null
-  setzen: (w: string | null) => void
-  leer?: string
-}) {
-  return (
-    <Feld titel="Wertpapier">
-      <select value={wert ?? ''} aria-label="Wertpapier" onChange={(e) => setzen(e.target.value || null)}>
-        <option value="">{leer}</option>
-        {papiere.map((w) => <option key={w.kennung} value={w.kennung}>{w.name}</option>)}
-      </select>
-    </Feld>
-  )
-}
 
 /** Stück (bei Kauf/Verkauf mit Wertpapier) und Gewinn/Verlust laut Abrechnung (beim Verkauf) */
 export function DepotFelder({ stueckZeigen, verkauf, stueck, setStueck, gewinn, setGewinn, verlust, setVerlust }: {
@@ -33,8 +17,7 @@ export function DepotFelder({ stueckZeigen, verkauf, stueck, setStueck, gewinn, 
     <>
       {stueckZeigen && (
         <Feld titel="Stück">
-          <input className="zahl feld-zahl" inputMode="decimal" placeholder="optional" aria-label="Stück"
-            value={stueck} onChange={(e) => setStueck(e.target.value.replace(/[^0-9,.]/g, ''))} />
+          <BetragFeld wert={stueck} setzen={setStueck} label="Stück" art="dezimal" einheit={null} placeholder="optional" />
         </Feld>
       )}
       {verkauf && (
@@ -44,12 +27,10 @@ export function DepotFelder({ stueckZeigen, verkauf, stueck, setStueck, gewinn, 
             <option value="v">Verlust laut Abrechnung</option>
           </select>
         }>
-          <span className="konto-betrag">
-            {verlust && gewinn !== '' && <span className="rot">−</span>}
-            <input className="zahl feld-zahl" inputMode="decimal" placeholder="optional" aria-label="Gewinn laut Abrechnung"
-              value={gewinn} onChange={(e) => setGewinn(betragBereinigen(e.target.value))} />
-            {gewinn !== '' && <span className="zweit">€</span>}
-          </span>
+          <BetragFeld
+            wert={gewinn} setzen={setGewinn} label="Gewinn laut Abrechnung" placeholder="optional"
+            minus={verlust && gewinn !== ''} einheit={gewinn !== '' ? '€' : null}
+          />
         </Feld>
       )}
     </>
