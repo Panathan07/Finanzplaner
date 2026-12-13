@@ -169,6 +169,19 @@ describe('Daueraufträge beim Bank-Import', () => {
     expect(u.buchungen.find((b) => b.dauerauftragID === 'M' && b.datum === tag(1, 11))!.betrag).toBe(83000)
   })
 
+  it('erlaubt eine Abweichung um die Hälfte oder bis 40 €', () => {
+    const erkannt = (alt: number) => {
+      const bestand = mitTerminen([auftrag('M', 'Miete', alt, 'Miete', tag(1, 10))], tag(13, 12))
+      return bankVorschau(sparkasseLesen(CSV, jetzt), bestand, jetzt).posten.find((p) => p.buchung.titel === 'Hausverwaltung Nord')!.status
+    }
+    expect(erkannt(45000)).toBe('betrag')       // 850 € ist weniger als das Doppelte
+    expect(erkannt(40000)).toBe('neu')          // mehr als das Doppelte und mehr als 40 € Unterschied
+    expect(erkannt(180000)).toBe('neu')         // weniger als die Hälfte
+    // kleiner Betrag: Abo von 4,99 € auf 10,99 € (mehr als das Doppelte, aber nur 6 € Unterschied)
+    const abo = mitTerminen([auftrag('S', 'Spotify', 499, 'Abos', tag(5, 10))], tag(13, 12))
+    expect(bankVorschau(sparkasseLesen(CSV, jetzt), abo, jetzt).posten.find((p) => p.buchung.titel === 'Spotify')!.status).toBe('betrag')
+  })
+
   it('Anpassen lässt sich abwählen', () => {
     const bestand = mitTerminen([auftrag('M', 'Miete', 83000, 'Miete', tag(1, 10))], tag(13, 12))
     const v = bankVorschau(sparkasseLesen(CSV, jetzt), bestand, jetzt)

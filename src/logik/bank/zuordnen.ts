@@ -79,6 +79,8 @@ interface Bestand {
 }
 
 const TAG = 86_400_000
+/** Betragsabweichung, die bei kleinen Beträgen immer noch als „derselbe Dauerauftrag“ gilt (40 €) */
+const MAX_ABWEICHUNG = 4000
 
 // MARK: - Standard-Kategorien für Bankfälle
 
@@ -173,12 +175,13 @@ const woerter = (t: string) => new Set(normalisiert(t).split(/[^\p{L}\p{N}]+/u).
 
 /**
  * Gehört der Bankumsatz (trotz anderem Betrag) zur Buchung des Dauerauftrags? Der Betrag darf
- * höchstens um die Hälfte abweichen, und Kategorie oder Name müssen passen – oder derselbe Name
+ * höchstens um die Hälfte (oder um bis zu 40 €) abweichen, und Kategorie oder Name müssen passen – oder derselbe Name
  * wurde früher schon diesem Dauerauftrag zugeordnet.
  */
 function passtZumAuftrag(geplant: Buchung, bank: Buchung, alle: readonly Buchung[]): boolean {
   const verhaeltnis = bank.betrag / Math.max(geplant.betrag, 1)
-  if (verhaeltnis < 0.5 || verhaeltnis > 2) return false
+  const imRahmen = (verhaeltnis >= 0.5 && verhaeltnis <= 2) || Math.abs(bank.betrag - geplant.betrag) <= MAX_ABWEICHUNG
+  if (!imRahmen) return false
   if (geplant.kategorie === bank.kategorie && bank.kategorie !== FALLBACK) return true
   const a = woerter(geplant.titel)
   for (const w of woerter(bank.titel)) if (a.has(w)) return true
