@@ -2,7 +2,7 @@
  * Daueraufträge: Termine berechnen und fällige Buchungen eintragen.
  * Entspricht `Terminplan`, `Dauerauftrag` und `Planer` aus Dauerauftrag.swift.
  */
-import type { Buchung, Dauerauftrag, Einheit, EndeArt, Zeitpunkt } from '../daten/modelle'
+import type { Bewertung, Buchung, Dauerauftrag, Einheit, EndeArt, Zeitpunkt } from '../daten/modelle'
 import { plusJahre, plusMonate, plusTage, tagesAnfang, tagesEnde } from './datum'
 import { sha256 } from './sha256'
 
@@ -141,8 +141,8 @@ export function buchungsKennung(auftragKennung: string, datum: Zeitpunkt): strin
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
 }
 
-export function buchungAm(a: Dauerauftrag, datum: Zeitpunkt): Buchung {
-  return {
+export function buchungAm(a: Dauerauftrag, datum: Zeitpunkt, bewertungen: readonly Bewertung[] = []): Buchung {
+  const b: Buchung = {
     kennung: buchungsKennung(a.kennung, datum),
     titel: a.titel,
     betrag: a.betrag,
@@ -153,6 +153,37 @@ export function buchungAm(a: Dauerauftrag, datum: Zeitpunkt): Buchung {
     wiederkehrend: false,
     dauerauftragID: a.kennung,
   }
+  // Umbuchungen (auch Sparpläne) behalten ihre Konten
+  if (a.konto) b.konto = a.konto
+  if (a.gegenkonto) b.gegenkonto = a.gegenkonto
+  if (a.wertpapier) {
+    b.wertpapier = a.wertpapier
+    const stueck = stueckSchaetzen(a.wertpapier, a.betrag, datum, bewertungen)
+    if (stueck !== null) {
+      b.stueck = stueck
+      b.stueckGeschaetzt = true
+    }
+  }
+  return b
+}
+
+/**
+ * Stückzahl einer Sparrate aus dem letzten eingetragenen Wert mit Stückzahl (Kurs = Wert / Stück).
+ * Nur eine Schätzung – der echte Kurs am Ausführungstag weicht ab.
+ */
+export function stueckSchaetzen(
+  wertpapier: string,
+  betrag: number,
+  datum: Zeitpunkt,
+  bewertungen: readonly Bewertung[],
+): number | null {
+  let letzte: Bewertung | null = null
+  for (const b of bewertungen) {
+    if (b.wertpapier !== wertpapier || b.stueck === null || b.stueck <= 0 || b.wert <= 0 || b.datum > datum) continue
+    if (!letzte || b.datum > letzte.datum) letzte = b
+  }
+  if (!letzte || letzte.stueck === null) return null
+  return Math.round((betrag * letzte.stueck) / letzte.wert)
 }
 
 /** Pause beenden: Termine aus der Pausenzeit werden übersprungen, ab heute geht es normal weiter. */
@@ -169,6 +200,7 @@ export function fortsetzen(a: Dauerauftrag, jetzt: Zeitpunkt = Date.now()): Daue
 export function faelligeBuchungen(
   auftraege: Dauerauftrag[],
   stichtag: Zeitpunkt = Date.now(),
+  bewertungen: readonly Bewertung[] = [],
 ): { buchungen: Buchung[]; auftraege: Dauerauftrag[] } {
   const buchungen: Buchung[] = []
   const geaendert: Dauerauftrag[] = []
@@ -176,7 +208,7 @@ export function faelligeBuchungen(
     if (a.pausiert) continue
     const daten = termine(a, a.gebuchtBis, tagesEnde(stichtag))
     if (daten.length === 0) continue
-    for (const d of daten) buchungen.push(buchungAm(a, d))
+    for (const d of daten) buchungen.push(buchungAm(a, d, bewertungen))
     geaendert.push({ ...a, gebuchtBis: daten.at(-1)! })
   }
   return { buchungen, auftraege: geaendert }
@@ -198,7 +230,7 @@ export function geplanteTermine(auftraege: Dauerauftrag[], von: Zeitpunkt, bis: 
 }
 
 /** Felder, die beim Bearbeiten eines Dauerauftrags auf seine eingetragenen Buchungen übertragen werden können */
-const UEBERTRAGBAR = ['titel', 'betrag', 'typ', 'kategorie', 'notiz', 'konto', 'gegenkonto'] as const
+const UEBERTRAGBAR = ['titel', 'betrag', 'typ', 'kategorie', 'notiz', 'konto', 'gegenkonto', 'wertpapier'] as const
 
 /**
  * Änderungen am Dauerauftrag auf seine schon eingetragenen Buchungen übertragen (z. B. um einen Tippfehler zu
@@ -208,7 +240,7 @@ const UEBERTRAGBAR = ['titel', 'betrag', 'typ', 'kategorie', 'notiz', 'konto', '
  */
 export function aufBuchungenAnwenden(
   alt: Dauerauftrag,
-  neu: Pick<Dauerauftrag, 'titel' | 'betrag' | 'typ' | 'kategorie' | 'notiz'> & Partial<Pick<Dauerauftrag, 'konto' | 'gegenkonto'>>,
+  neu: Pick<Dauerauftrag, 'titel' | 'betrag' | 'typ' | 'kategorie' | 'notiz'> & Partial<Pick<Dauerauftrag, 'konto' | 'gegenkonto' | 'wertpapier'>>,
   buchungen: readonly Buchung[],
 ): Buchung[] {
   // fehlend und null bedeuten dasselbe (Girokonto bzw. keine Umbuchung)

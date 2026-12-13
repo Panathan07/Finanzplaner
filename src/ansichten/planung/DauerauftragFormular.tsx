@@ -138,7 +138,7 @@ function Formular({ auftrag, schliessen }: { auftrag: Dauerauftrag | null; schli
     }
 
     // Fällige Termine sofort eintragen (wie Planer.ausfuehren)
-    const faellig = faelligeBuchungen([neu])
+    const faellig = faelligeBuchungen([neu], Date.now(), bestand.bewertungen ?? [])
     await auftraegeSichern([faellig.auftraege[0] ?? neu])
     // Auf Wunsch die Korrektur auch auf schon eingetragene Buchungen übertragen
     const korrigiert = auftrag && aufBisherige ? aufBuchungenAnwenden(auftrag, neu, bestand.buchungen) : []

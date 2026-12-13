@@ -224,7 +224,7 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
       }
       gespeichert = { ...gespeichert, dauerauftragID: auftrag.kennung, wiederkehrend: false }
       // Liegt das Datum zurück, werden Termine bis heute ergänzt
-      const faellig = faelligeBuchungen([auftrag])
+      const faellig = faelligeBuchungen([auftrag], Date.now(), bestand.bewertungen ?? [])
       weitere.push(...faellig.buchungen)
       await auftraegeSichern([faellig.auftraege[0] ?? auftrag])
     }

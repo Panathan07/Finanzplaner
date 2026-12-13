@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import type { Buchung, Dauerauftrag } from '../daten/modelle'
+import type { Bewertung, Buchung, Dauerauftrag } from '../daten/modelle'
 import { ausAppleDatum } from './datum'
 import {
-  aufBuchungenAnwenden,
+  aufBuchungenAnwenden, stueckSchaetzen,
   beschreibung, buchungsKennung, faelligeBuchungen, fortsetzen, geplanteTermine, naechste, proMonat,
   rhythmusText, termine, verbleibend,
 } from './planer'
@@ -84,6 +84,32 @@ describe('Planer', () => {
   it('geplante Termine im Monat', () => {
     const g = geplanteTermine([auftrag({ gebuchtBis: tag(2026, 1, 31) })], tag(2026, 3, 1), tag(2026, 3, 31) + 86399_000)
     expect(g.map((x) => iso(x.datum))).toEqual(['2026-03-31'])
+  })
+})
+
+describe('Umbuchungen und Sparpläne', () => {
+  it('Umbuchungs-Daueraufträge behalten ihre Konten', () => {
+    const a = auftrag({ kategorie: 'Umbuchung', konto: null, gegenkonto: 'TG' })
+    const { buchungen } = faelligeBuchungen([a], tag(2026, 1, 31) + 3600_000)
+    expect(buchungen[0].gegenkonto).toBe('TG')
+    expect(buchungen[0]).not.toHaveProperty('konto')
+  })
+  it('Sparplan: Wertpapier und geschätzte Stück aus dem letzten Wert mit Stückzahl', () => {
+    const bew = (datum: number, wert: number, stueck: number | null): Bewertung =>
+      ({ kennung: `W|${datum}`, wertpapier: 'W', datum, wert, stueck, kurs: null, quelle: 'hand' } as Bewertung)
+    const bewertungen = [bew(tag(2026, 1, 1), 100000, 10_000_000), bew(tag(2026, 2, 15), 300000, null), bew(tag(2026, 3, 1), 99999999, 1_000_000)]
+    const a = auftrag({ betrag: 10000, kategorie: 'Umbuchung', gegenkonto: 'D', wertpapier: 'W' })
+    const { buchungen } = faelligeBuchungen([a], tag(2026, 2, 28) + 3600_000, bewertungen)
+    // Kurs 100 € je Stück → 100 € Rate = 1 Stück; der Wert ohne Stück (15.2.) und der spätere (1.3.) zählen nicht
+    expect(buchungen.map((b) => [b.wertpapier, b.stueck, b.stueckGeschaetzt])).toEqual([['W', 1_000_000, true], ['W', 1_000_000, true]])
+    expect(stueckSchaetzen('W', 10000, tag(2025, 12, 1), bewertungen)).toBeNull()
+    expect(faelligeBuchungen([a], tag(2026, 1, 31) + 3600_000).buchungen[0]).not.toHaveProperty('stueck')
+  })
+  it('Wertpapier-Wechsel wird auf eingetragene Buchungen übertragen', () => {
+    const alt = auftrag({ wertpapier: 'W1' })
+    const b = { ...faelligeBuchungen([alt], tag(2026, 1, 31) + 3600_000).buchungen[0] }
+    const neu = aufBuchungenAnwenden(alt, { ...alt, wertpapier: 'W2' }, [b])
+    expect(neu[0].wertpapier).toBe('W2')
   })
 })
 

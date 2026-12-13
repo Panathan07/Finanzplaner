@@ -54,7 +54,7 @@ export function PlanungsAnsicht() {
 
   async function fortsetzenUndEintragen(a: Dauerauftrag) {
     const weiter = fortsetzen(a)
-    const faellig = faelligeBuchungen([weiter])          // z. B. ein Termin von heute
+    const faellig = faelligeBuchungen([weiter], Date.now(), bestand.bewertungen ?? [])          // z. B. ein Termin von heute
     await auftraegeSichern([faellig.auftraege[0] ?? weiter])
     if (faellig.buchungen.length > 0) await buchungenSichern(faellig.buchungen)
   }

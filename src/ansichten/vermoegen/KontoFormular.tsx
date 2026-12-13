@@ -6,7 +6,7 @@ import { BARGELD, GIROKONTO, istUmbuchung, kontoVon, type Konto, type KontoArt }
 import { betragBereinigen, betragFuerFeld } from '../../logik/betrag'
 import { ausIsoTag, isoTag, tagesAnfang } from '../../logik/datum'
 import { centAusText, type Cent } from '../../logik/geld'
-import { ART_TITEL, istSparkonto, kontostand, mitStand, neuesKonto } from '../../logik/konten'
+import { ART_TITEL, kontostand, mitStand, neuesKonto } from '../../logik/konten'
 import { Dialog } from '../../komponenten/Dialog'
 import { Feld, Schalter, Segmente, ZeilenKnopf } from '../../komponenten/Felder'
 import { Sektion, Zeile } from '../../komponenten/Liste'
@@ -37,7 +37,7 @@ export function KontoFormular({ konto, art: startArt, schliessen, angelegt }: {
 }) {
   const { bestand, kontenSetzen } = useDaten()
   const vorhanden = bestand.konten
-  const moeglicheArten: KontoArt[] = useMemo(() => (['giro', 'tagesgeld', 'bar'] as KontoArt[]).filter((a) =>
+  const moeglicheArten: KontoArt[] = useMemo(() => (['giro', 'tagesgeld', 'bar', 'depot'] as KontoArt[]).filter((a) =>
     (a !== 'giro' || !vorhanden.some((k) => k.kennung === GIROKONTO)) && (a !== 'bar' || !vorhanden.some((k) => k.kennung === BARGELD))),
   [vorhanden])
 
@@ -61,7 +61,8 @@ export function KontoFormular({ konto, art: startArt, schliessen, angelegt }: {
   const zielBetrag = centAusText(zielText)
   const ungueltig = (standText !== '' && stand === null) || (zins !== '' && zinssatz === null) || (zielAn && zielBetrag === null)
   const benutzt = konto ? bestand.buchungen.some((b) => kontoVon(b) === konto.kennung || (istUmbuchung(b) && b.gegenkonto === konto.kennung))
-    || bestand.auftraege.some((a) => kontoVon(a) === konto.kennung || a.gegenkonto === konto.kennung) : false
+    || bestand.auftraege.some((a) => kontoVon(a) === konto.kennung || a.gegenkonto === konto.kennung)
+    || (bestand.wertpapiere ?? []).some((w) => w.depot === konto.kennung) : false
 
   function speichern() {
     if (ungueltig) return
@@ -107,12 +108,11 @@ export function KontoFormular({ konto, art: startArt, schliessen, angelegt }: {
     schliessen()
   }
 
-  const sparkonto = istSparkonto(art)
 
   return (
     <Sheet titel={konto ? 'Konto' : 'Neues Konto'} offen schliessen={schliessen} aktion={{ text: 'Sichern', ausfuehren: speichern, deaktiviert: ungueltig }}>
       {!konto && moeglicheArten.length > 1 && (
-        <Sektion fuss="Depots für Aktien und ETFs folgen in einem späteren Schritt.">
+        <Sektion fuss={art === 'depot' ? 'Ein Depot zeigt, wie viel Geld in Aktien und ETFs geht und was zurückkommt. Den ungefähren Wert trägst du ab und zu aus deinem Broker (z. B. S Broker) ein – kein Ersatz für den Broker.' : undefined}>
           <Zeile><Segmente werte={moeglicheArten} wert={art} setzen={setArt} titel={(a) => ART_TITEL[a]} /></Zeile>
         </Sektion>
       )}
@@ -123,7 +123,7 @@ export function KontoFormular({ konto, art: startArt, schliessen, angelegt }: {
         </Zeile>
       </Sektion>
 
-      <Sektion
+      {art !== 'depot' && <Sektion
         titel="Kontostand"
         fuss={art === 'bar'
           ? 'Wie viel Bargeld du gerade hast. Abhebungen kommen als Umbuchung vom Girokonto dazu, Barzahlungen gehen ab.'
@@ -148,7 +148,7 @@ export function KontoFormular({ konto, art: startArt, schliessen, angelegt }: {
           <input type="date" value={isoTag(standDatum)} max={isoTag(heute)}
             onChange={(e) => { const t = ausIsoTag(e.target.value); if (t !== null) setStandDatum(Math.min(t, heute)) }} />
         </Feld>
-      </Sektion>
+      </Sektion>}
 
       {art === 'tagesgeld' && (
         <Sektion fuss="Nur für die Prognose im Konto – eine Schätzung mit deinem Zinssatz. Zinssätze können sich jederzeit ändern.">
@@ -162,7 +162,7 @@ export function KontoFormular({ konto, art: startArt, schliessen, angelegt }: {
         </Sektion>
       )}
 
-      {(sparkonto || art === 'bar') && (
+      {(art === 'tagesgeld' || art === 'bar') && (
         <Sektion titel="Sparziel">
           <Schalter titel="Sparziel festlegen" an={zielAn} setzen={setZielAn} />
           {zielAn && (
