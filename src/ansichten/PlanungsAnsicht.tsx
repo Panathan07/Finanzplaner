@@ -14,7 +14,7 @@ import { Dialog } from '../komponenten/Dialog'
 import { KategorieSymbol, symbolFuer } from '../komponenten/KategorieSymbol'
 import { DauerauftragFormular } from './planung/DauerauftragFormular'
 import { WertZeile } from './planung/Bausteine'
-import { abschnitte, betragFarbe, betragMitVorzeichen, monatsSumme, statusText, umbuchungZiel, vorschau } from './planung/hilfen'
+import { abschnitte, betragFarbe, betragMitVorzeichen, monatsSumme, statusText, umbuchungZiel, vorschau } from '../logik/planungHilfen'
 import './planung/planung.css'
 import { useTab } from '../komponenten/TabSeiten'
 

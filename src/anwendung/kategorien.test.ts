@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { FALLBACK, type Buchung, type BuchungsTyp, type Dauerauftrag, type Kategorie, type Vorlage } from '../../daten/modelle'
+import { FALLBACK, type Buchung, type BuchungsTyp, type Dauerauftrag, type Kategorie, type Vorlage } from '../daten/modelle'
 import {
   anzahlProKategorie, buchungenText, farbenGleich, kategorieLoeschen, kategorieSpeichern, nameDoppelt, umbenennen,
   verschiebenNach,
-} from './kategorienAktionen'
+} from './kategorien'
 
 function kat(name: string, typ: BuchungsTyp = 'Ausgabe', id = name + typ): Kategorie {
   return { id, name, typ, symbol: 'tag', farbe: '#007AFF' }

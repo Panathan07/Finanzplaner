@@ -17,7 +17,7 @@ import { BuchungFormular } from '../monat/BuchungFormular'
 import { BuchungZeile } from '../monat/BuchungZeile'
 import { WertZeile } from '../planung/Bausteine'
 import { standAusText } from './KontoFormular'
-import { VerlaufDiagramm, type DiagrammPunkt } from './VerlaufDiagramm'
+import { VerlaufDiagramm, type DiagrammPunkt } from '../../komponenten/diagramme/VerlaufDiagramm'
 
 const ZEITRAEUME = ['12', '24', '60'] as const
 type Zeitraum = (typeof ZEITRAEUME)[number]

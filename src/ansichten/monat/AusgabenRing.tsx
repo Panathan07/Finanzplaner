@@ -3,7 +3,7 @@ import { useDaten } from '../../daten/DatenKontext'
 import type { Buchung } from '../../daten/modelle'
 import type { Cent } from '../../logik/geld'
 import { findeKategorie } from '../../komponenten/KategorieSymbol'
-import { kategorieSummen, prozent } from './hilfen'
+import { kategorieSummen, prozent } from '../../logik/monatHilfen'
 import './monat.css'
 
 const GRAU = '#8E8E93'

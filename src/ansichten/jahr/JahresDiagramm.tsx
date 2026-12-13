@@ -3,7 +3,7 @@
  * zwei Balken nebeneinander pro Monat, Werteachse rechts, Legende darunter.
  */
 import { useLayoutEffect, useRef, useState } from 'react'
-import { achsenText, achsenWerte, type MonatsWert } from './jahresWerte'
+import { achsenText, achsenWerte, type MonatsWert } from '../../logik/jahresWerte'
 import { euro } from '../../logik/geld'
 
 const HOEHE = 220

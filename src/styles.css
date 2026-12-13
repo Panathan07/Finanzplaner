@@ -309,6 +309,14 @@ body.blatt-offen .seiten, body.blatt-offen .seite { overflow: hidden; }
 
 .update button { color: var(--akzent); font-weight: 600; }
 .update .update-spaeter { color: var(--text-zweit); font-weight: 400; }
+.meldung-fehler { max-width: min(92vw, 520px); color: var(--rot); z-index: 60; }
+.meldung-fehler span { color: var(--text); }
+
+/* Fehler beim Zeichnen einer Seite */
+.fehlergrenze { padding: 48px 24px; text-align: center; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.fehlergrenze h2 { margin: 0; font-size: 20px; }
+.fehlergrenze-text { font-family: ui-monospace, monospace; word-break: break-word; }
+.fehlergrenze-knoepfe { display: flex; gap: 20px; margin-top: 8px; }
 
 @media (prefers-reduced-motion: reduce) {
   /* Ladeanzeigen drehen sich trotzdem – sie zeigen, dass etwas passiert */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Buchung } from '../../daten/modelle'
+import type { Buchung } from '../daten/modelle'
 import { achsenText, achsenWerte, monatsWerte } from './jahresWerte'
 
 const buchung = (datum: Date, betrag: number, typ: Buchung['typ']): Buchung => ({

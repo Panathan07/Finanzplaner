@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import type { Buchung, Vorlage } from '../../daten/modelle'
+import type { Buchung, Vorlage } from '../daten/modelle'
 import {
   alsVorlage, buchungAusVorlage, kategorieSummen, loeschenText, loeschenTitel, monatsTitel, nachTagen,
   prozent, saldo, standardDatum, tagesTitel, tagSetzen, vorlagenMenueText, vorlagenSortiert,
-} from './hilfen'
+} from './monatHilfen'
 
 let n = 0
 function b(teil: Partial<Buchung>): Buchung {

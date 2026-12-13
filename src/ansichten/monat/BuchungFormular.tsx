@@ -26,7 +26,7 @@ import { Sektion, Zeile } from '../../komponenten/Liste'
 import { Sheet } from '../../komponenten/Sheet'
 import { KategorieAuswahl, standardKategorie } from './KategorieAuswahl'
 import { VorlagenLeiste } from './Vorlagen'
-import { alsVorlage, tagSetzen, vorlagenSortiert } from './hilfen'
+import { alsVorlage, tagSetzen, vorlagenSortiert } from '../../logik/monatHilfen'
 import './monat.css'
 
 export interface BuchungFormularProps {

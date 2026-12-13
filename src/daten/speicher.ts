@@ -5,7 +5,7 @@
  * (Kategorien, Basis-Stand des Abgleichs, lokale Sicherungen, Einstellungen …).
  */
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb'
-import type { Bewertung, Buchung, Dauerauftrag, Kategorie, Konto, Vorlage, Wertpapier } from './modelle'
+import type { Aenderung, Bestand, Bewertung, Buchung, Dauerauftrag, Kategorie, Konto, Vorlage, Wertpapier } from './modelle'
 
 interface Schema extends DBSchema {
   buchungen: { key: string; value: Buchung; indexes: { datum: number } }
@@ -16,18 +16,7 @@ interface Schema extends DBSchema {
 
 export type Tabelle = 'buchungen' | 'auftraege' | 'vorlagen'
 
-/** Alles, was die App an Daten hat */
-export interface Bestand {
-  buchungen: Buchung[]
-  auftraege: Dauerauftrag[]
-  vorlagen: Vorlage[]
-  kategorien: Kategorie[]
-  /** Girokonto, Tagesgeld, Bargeld … (leer, solange keins angelegt ist) */
-  konten: Konto[]
-  /** Depot: Wertpapiere und bekannte Werte (fehlen in älteren Sicherungen) */
-  wertpapiere?: Wertpapier[]
-  bewertungen?: Bewertung[]
-}
+export type { Bestand } from './modelle'
 
 const NAME = 'finanzplaner'
 let verbindung: Promise<IDBPDatabase<Schema>> | null = null
@@ -112,6 +101,30 @@ export async function bestandErsetzen(b: Bestand): Promise<void> {
   schritte.push(tx.objectStore('werte').put(b.wertpapiere ?? [], 'wertpapiere'))
   schritte.push(tx.objectStore('werte').put(b.bewertungen ?? [], 'bewertungen'))
   await Promise.all([...schritte, tx.done])
+}
+
+/** Änderungssatz in EINER Transaktion schreiben – schlägt etwas fehl, wird nichts geschrieben */
+export async function anwenden(a: Aenderung): Promise<void> {
+  const d = await db()
+  const tx = d.transaction(['buchungen', 'auftraege', 'vorlagen', 'werte'], 'readwrite')
+  const schritte: Promise<unknown>[] = []
+  try {
+    for (const art of ['buchungen', 'auftraege', 'vorlagen'] as const) {
+      const store = tx.objectStore(art)
+      for (const k of a.loeschen?.[art] ?? []) schritte.push(store.delete(k))
+      for (const e of a.sichern?.[art] ?? []) schritte.push(store.put(e as never))   // ungültige Einträge werfen sofort
+    }
+    for (const art of ['kategorien', 'konten', 'wertpapiere', 'bewertungen'] as const) {
+      if (a[art] !== undefined) schritte.push(tx.objectStore('werte').put(a[art], art))
+    }
+    await Promise.all([...schritte, tx.done])
+  } catch (e) {
+    try { tx.abort() } catch { /* schon abgebrochen */ }
+    // offene Anfragen der abgebrochenen Transaktion nicht als unbehandelte Fehler liegen lassen
+    for (const s of schritte) s.catch(() => undefined)
+    tx.done.catch(() => undefined)
+    throw e
+  }
 }
 
 export async function wert<T>(schluessel: string): Promise<T | undefined> {

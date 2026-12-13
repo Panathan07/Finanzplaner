@@ -8,7 +8,7 @@ import { ChevronDown, ChevronUp, CirclePlus, Lock, Menu } from 'lucide-react'
 import { FALLBACK, type Kategorie } from '../../daten/modelle'
 import { Sektion, Zeile } from '../../komponenten/Liste'
 import { KategorieSymbol } from '../../komponenten/KategorieSymbol'
-import { buchungenText } from './kategorienAktionen'
+import { buchungenText } from '../../anwendung/kategorien'
 
 const DAUER = 250   // ms
 

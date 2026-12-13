@@ -11,7 +11,7 @@ import { ertraege, kontoListe, sparquote } from '../logik/konten'
 import { Kopf, Sektion } from '../komponenten/Liste'
 import { EIGENES_WISCHEN, useSeitlichWischen } from '../komponenten/seitlichWischen'
 import { JahresDiagramm } from './jahr/JahresDiagramm'
-import { monatsWerte } from './jahr/jahresWerte'
+import { monatsWerte } from '../logik/jahresWerte'
 import './jahr/jahr.css'
 
 export function JahresAnsicht() {

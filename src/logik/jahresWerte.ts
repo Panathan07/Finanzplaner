@@ -1,6 +1,6 @@
 /** Reine Hilfen für die Jahresübersicht (Port aus JahresView.swift) */
-import { summe, type Buchung, type Konto, type Zeitpunkt } from '../../daten/modelle'
-import { gespart } from '../../logik/konten'
+import { summe, type Buchung, type Konto, type Zeitpunkt } from '../daten/modelle'
+import { gespart } from './konten'
 
 export interface MonatsWert {
   /** Monatsanfang */

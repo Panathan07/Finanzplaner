@@ -2,9 +2,9 @@
  * Reine Hilfen für die Monatsansicht, das Buchungsformular und die Vorlagen
  * (Port der Rechnungen aus MonatsView.swift, KategorieUebersicht.swift und Vorlagen.swift).
  */
-import { istUmbuchung, neueKennung, summe, type Buchung, type BuchungsTyp, type Vorlage, type Zeitpunkt } from '../../daten/modelle'
-import { euro, type Cent } from '../../logik/geld'
-import { gleicherMonat, tagesAnfang } from '../../logik/datum'
+import { istUmbuchung, neueKennung, summe, type Buchung, type BuchungsTyp, type Vorlage, type Zeitpunkt } from '../daten/modelle'
+import { euro, type Cent } from './geld'
+import { gleicherMonat, tagesAnfang } from './datum'
 
 // MARK: - Kategorien
 

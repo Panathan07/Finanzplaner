@@ -6,7 +6,7 @@ import { Dialog } from '../../komponenten/Dialog'
 import { LadeAnzeige, zeichnenLassen } from '../../komponenten/LadeAnzeige'
 import { useDaten } from '../../daten/DatenKontext'
 import { planerAusfuehren } from '../../daten/aktionen'
-import type { Bestand } from '../../daten/speicher'
+import type { Bestand } from '../../daten/modelle'
 import {
   dateiInhalt, dateiLesen, dateiNameFuer, GRUND_TEXT, sichern, sicherungAenderungen, sicherungenLesen, sicherungLaden,
   wiederherstellen, type SicherungInfo, type WiederherstellenArt,

@@ -1,118 +1,91 @@
 /**
- * Zentraler Zugriff auf alle Daten für die Oberfläche (ersetzt @Query/@Environment(\.modelContext)).
+ * Zentraler Zugriff auf alle Daten für die Oberfläche.
  *
  * - `useDaten()` liefert den aktuellen Bestand und Aktionen zum Ändern.
- * - Jede Änderung wird sofort im Zustand gezeigt und dann in IndexedDB gesichert.
- * - Nach jeder Änderung durch den Nutzer wird `aenderungen` benachrichtigt (für die Synchronisierung).
+ * - Jede Änderung ist ein Änderungssatz (`Aenderung`): erst in EINER IndexedDB-Transaktion gesichert, dann angezeigt.
+ *   Schlägt das Sichern fehl, bleibt die Anzeige beim gespeicherten Stand und es erscheint eine Meldung.
+ * - Nach jeder Änderung durch den Nutzer wird `aenderungen` (daten/ereignisse) benachrichtigt – für Sync und Sicherung.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import type { Bewertung, Buchung, Dauerauftrag, Kategorie, Konto, Vorlage, Wertpapier } from './modelle'
+import type { Aenderung, Bestand, Bewertung, Buchung, Dauerauftrag, Kategorie, Konto, Vorlage, Wertpapier } from './modelle'
+import { aenderungAnwenden, istLeer } from '../logik/aenderung'
 import * as speicher from './speicher'
-import type { Bestand } from './speicher'
+import { aenderungMelden as melden, fehlerGrund, fehlerMelden } from './ereignisse'
 
-/** Wird bei jeder Änderung durch den Nutzer ausgelöst (nicht bei Übernahme aus dem Abgleich) */
-export const aenderungen = new EventTarget()
-
-function melden() {
-  aenderungen.dispatchEvent(new Event('geaendert'))
-}
+/** Übergang: früher hier definiert */
+export { aenderungen } from './ereignisse'
 
 export interface DatenAktionen {
   bestand: Bestand
+  /** Änderungssatz sichern und anzeigen; `false`, wenn das Sichern fehlgeschlagen ist (Meldung erscheint) */
+  ausfuehren: (a: Aenderung) => Promise<boolean>
   /** Buchungen anlegen oder ersetzen */
-  buchungenSichern: (liste: Buchung[]) => Promise<void>
-  buchungenLoeschen: (kennungen: string[]) => Promise<void>
-  auftraegeSichern: (liste: Dauerauftrag[]) => Promise<void>
-  auftraegeLoeschen: (kennungen: string[]) => Promise<void>
-  vorlagenSichern: (liste: Vorlage[]) => Promise<void>
-  vorlagenLoeschen: (kennungen: string[]) => Promise<void>
-  kategorienSetzen: (liste: Kategorie[]) => Promise<void>
+  buchungenSichern: (liste: Buchung[]) => Promise<boolean>
+  buchungenLoeschen: (kennungen: string[]) => Promise<boolean>
+  auftraegeSichern: (liste: Dauerauftrag[]) => Promise<boolean>
+  auftraegeLoeschen: (kennungen: string[]) => Promise<boolean>
+  vorlagenSichern: (liste: Vorlage[]) => Promise<boolean>
+  vorlagenLoeschen: (kennungen: string[]) => Promise<boolean>
+  kategorienSetzen: (liste: Kategorie[]) => Promise<boolean>
   /** Ganze Kontenliste ersetzen */
-  kontenSetzen: (liste: Konto[]) => Promise<void>
+  kontenSetzen: (liste: Konto[]) => Promise<boolean>
   /** Ganze Wertpapier- bzw. Bewertungsliste ersetzen */
-  wertpapiereSetzen: (liste: Wertpapier[]) => Promise<void>
-  bewertungenSetzen: (liste: Bewertung[]) => Promise<void>
+  wertpapiereSetzen: (liste: Wertpapier[]) => Promise<boolean>
+  bewertungenSetzen: (liste: Bewertung[]) => Promise<boolean>
   /** Ganzen Bestand ersetzen (Import „Ersetzen“) – meldet eine Änderung */
-  bestandErsetzen: (b: Bestand) => Promise<void>
+  bestandErsetzen: (b: Bestand) => Promise<boolean>
   /** Bestand neu aus dem Speicher lesen (nach Abgleich oder Planer) – meldet keine Änderung */
   neuLaden: () => Promise<void>
 }
 
 const Kontext = createContext<DatenAktionen | null>(null)
 
-function ersetzen<T extends { kennung: string }>(alt: T[], neu: T[]): T[] {
-  const neuNach = new Map(neu.map((e) => [e.kennung, e]))
-  const ergebnis = alt.map((e) => neuNach.get(e.kennung) ?? e)
-  const vorhanden = new Set(alt.map((e) => e.kennung))
-  for (const e of neu) if (!vorhanden.has(e.kennung)) ergebnis.push(e)
-  return ergebnis
-}
-
 export function DatenAnbieter({ start, children }: { start: Bestand; children: ReactNode }) {
   const [bestand, setBestand] = useState<Bestand>(start)
 
   const neuLaden = useCallback(async () => setBestand(await speicher.bestandLaden()), [])
 
-  const aktionen = useMemo<Omit<DatenAktionen, 'bestand' | 'neuLaden'>>(() => ({
-    async buchungenSichern(liste) {
-      setBestand((b) => ({ ...b, buchungen: ersetzen(b.buchungen, liste) }))
-      await speicher.sichern('buchungen', liste)
+  const aktionen = useMemo<Omit<DatenAktionen, 'bestand' | 'neuLaden'>>(() => {
+    async function ausfuehren(a: Aenderung): Promise<boolean> {
+      if (istLeer(a)) return true
+      try {
+        await speicher.anwenden(a)
+      } catch (e) {
+        console.error(e)
+        fehlerMelden(`Konnte nicht gespeichert werden. ${fehlerGrund(e)}`)
+        return false
+      }
+      setBestand((b) => aenderungAnwenden(b, a))
       melden()
-    },
-    async buchungenLoeschen(kennungen) {
-      const weg = new Set(kennungen)
-      setBestand((b) => ({ ...b, buchungen: b.buchungen.filter((e) => !weg.has(e.kennung)) }))
-      await speicher.loeschen('buchungen', kennungen)
-      melden()
-    },
-    async auftraegeSichern(liste) {
-      setBestand((b) => ({ ...b, auftraege: ersetzen(b.auftraege, liste) }))
-      await speicher.sichern('auftraege', liste)
-      melden()
-    },
-    async auftraegeLoeschen(kennungen) {
-      const weg = new Set(kennungen)
-      setBestand((b) => ({ ...b, auftraege: b.auftraege.filter((e) => !weg.has(e.kennung)) }))
-      await speicher.loeschen('auftraege', kennungen)
-      melden()
-    },
-    async vorlagenSichern(liste) {
-      setBestand((b) => ({ ...b, vorlagen: ersetzen(b.vorlagen, liste) }))
-      await speicher.sichern('vorlagen', liste)
-      melden()
-    },
-    async vorlagenLoeschen(kennungen) {
-      const weg = new Set(kennungen)
-      setBestand((b) => ({ ...b, vorlagen: b.vorlagen.filter((e) => !weg.has(e.kennung)) }))
-      await speicher.loeschen('vorlagen', kennungen)
-      melden()
-    },
-    async kategorienSetzen(liste) {
-      setBestand((b) => ({ ...b, kategorien: liste }))
-      await speicher.kategorienSichern(liste)
-      melden()
-    },
-    async kontenSetzen(liste) {
-      setBestand((b) => ({ ...b, konten: liste }))
-      await speicher.kontenSichern(liste)
-      melden()
-    },
-    async wertpapiereSetzen(liste) {
-      setBestand((b) => ({ ...b, wertpapiere: liste }))
-      await speicher.wertpapiereSichern(liste)
-      melden()
-    },
-    async bewertungenSetzen(liste) {
-      setBestand((b) => ({ ...b, bewertungen: liste }))
-      await speicher.bewertungenSichern(liste)
-      melden()
-    },
-    async bestandErsetzen(neu) {
-      setBestand(neu)
-      await speicher.bestandErsetzen(neu)
-      melden()
-    },
-  }), [])
+      return true
+    }
+    return {
+      ausfuehren,
+      buchungenSichern: (liste) => ausfuehren({ sichern: { buchungen: liste } }),
+      buchungenLoeschen: (kennungen) => ausfuehren({ loeschen: { buchungen: kennungen } }),
+      auftraegeSichern: (liste) => ausfuehren({ sichern: { auftraege: liste } }),
+      auftraegeLoeschen: (kennungen) => ausfuehren({ loeschen: { auftraege: kennungen } }),
+      vorlagenSichern: (liste) => ausfuehren({ sichern: { vorlagen: liste } }),
+      vorlagenLoeschen: (kennungen) => ausfuehren({ loeschen: { vorlagen: kennungen } }),
+      kategorienSetzen: (liste) => ausfuehren({ kategorien: liste }),
+      kontenSetzen: (liste) => ausfuehren({ konten: liste }),
+      wertpapiereSetzen: (liste) => ausfuehren({ wertpapiere: liste }),
+      bewertungenSetzen: (liste) => ausfuehren({ bewertungen: liste }),
+      async bestandErsetzen(neu) {
+        try {
+          await speicher.bestandErsetzen(neu)
+        } catch (e) {
+          console.error(e)
+          fehlerMelden(`Konnte nicht gespeichert werden. ${fehlerGrund(e)}`)
+          setBestand(await speicher.bestandLaden())
+          return false
+        }
+        setBestand(neu)
+        melden()
+        return true
+      },
+    }
+  }, [])
 
   const wert = useMemo(() => ({ bestand, neuLaden, ...aktionen }), [bestand, neuLaden, aktionen])
   return <Kontext.Provider value={wert}>{children}</Kontext.Provider>

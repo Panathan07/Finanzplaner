@@ -25,7 +25,7 @@ import { EIGENES_WISCHEN, useSeitlichWischen } from '../komponenten/seitlichWisc
 import {
   buchungAusVorlage, kategorieSummen, loeschenText, loeschenTitel, monatsTitel, nachTagen, saldo, standardDatum,
   tagesTitel, vorlagenMenueText, vorlagenSortiert,
-} from './monat/hilfen'
+} from '../logik/monatHilfen'
 import './monat/monat.css'
 import { nachOben, useTab } from '../komponenten/TabSeiten'
 

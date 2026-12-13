@@ -5,7 +5,7 @@ import { euro } from '../../logik/geld'
 import { findeKategorie, Symbol } from '../../komponenten/KategorieSymbol'
 import { Kopf, Sektion, Zeile } from '../../komponenten/Liste'
 import { BuchungZeile } from './BuchungZeile'
-import { kategorieSummen, prozent, type KategorieSumme } from './hilfen'
+import { kategorieSummen, prozent, type KategorieSumme } from '../../logik/monatHilfen'
 import './monat.css'
 
 const GRAU = '#8E8E93'

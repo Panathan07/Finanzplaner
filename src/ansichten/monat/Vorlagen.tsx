@@ -12,7 +12,7 @@ import { Leer, Sektion, Zeile } from '../../komponenten/Liste'
 import { Sheet } from '../../komponenten/Sheet'
 import { KategorieAuswahl, standardKategorie } from './KategorieAuswahl'
 import { Wischzeile } from './Wischzeile'
-import { vorlagenSortiert } from './hilfen'
+import { vorlagenSortiert } from '../../logik/monatHilfen'
 import './monat.css'
 
 // MARK: - Vorlagen verwalten

@@ -1,9 +1,9 @@
 /** Reine Hilfen für den Tab „Planung“ (Port aus PlanungView.swift) */
-import { istUmbuchung, type Dauerauftrag, type Konto, type Zeitpunkt } from '../../daten/modelle'
-import { monatsAnfang, plusMonate, tagesAnfang } from '../../logik/datum'
-import { euro } from '../../logik/geld'
-import { artVon, istSparkonto, kontoName } from '../../logik/konten'
-import { geplanteTermine, istBeendet, naechsterTermin, proMonat, verbleibend, type GeplanterTermin } from '../../logik/planer'
+import { istUmbuchung, type Dauerauftrag, type Konto, type Zeitpunkt } from '../daten/modelle'
+import { monatsAnfang, plusMonate, tagesAnfang } from './datum'
+import { euro } from './geld'
+import { artVon, istSparkonto, kontoName } from './konten'
+import { geplanteTermine, istBeendet, naechsterTermin, proMonat, verbleibend, type GeplanterTermin } from './planer'
 
 /** Aktiv (nach nächstem Termin sortiert), pausiert und beendet – wie in der App */
 export function abschnitte(auftraege: Dauerauftrag[]) {

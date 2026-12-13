@@ -1,6 +1,6 @@
 /** Umwandeln zwischen dem gespeicherten Bestand und dem Datenstand des Abgleichs */
 import { leererStand, type SyncDaten } from '../sync/abgleich'
-import type { Bestand } from './speicher'
+import type { Bestand } from './modelle'
 
 export function alsSyncDaten(b: Bestand): SyncDaten {
   const d = leererStand()

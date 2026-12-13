@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Buchung } from './modelle'
 import { alsBestand, alsSyncDaten } from './bestand'
-import { bestandErsetzen, bestandLaden, loeschen, schliessen, sichern, wert, wertSetzen } from './speicher'
+import { anwenden, bestandErsetzen, bestandLaden, loeschen, schliessen, sichern, wert, wertSetzen } from './speicher'
 
 const b = (kennung: string, betrag = 100): Buchung => ({
   kennung, titel: kennung, betrag, datum: 0, typ: 'Ausgabe', kategorie: 'Sonstiges', notiz: '',
@@ -15,6 +15,16 @@ afterEach(async () => {
 })
 
 describe('Speicher (IndexedDB)', () => {
+  it('Änderungssatz: alles in einer Transaktion', async () => {
+    await sichern('buchungen', [b('A'), b('B')])
+    await anwenden({ sichern: { buchungen: [b('C')] }, loeschen: { buchungen: ['A'] }, konten: [] })
+    expect((await bestandLaden()).buchungen.map((x) => x.kennung).sort()).toEqual(['B', 'C'])
+    // Ein ungültiger Eintrag (ohne Kennung) → nichts davon wird geschrieben, auch nicht das Löschen
+    const kaputt = { ...b('D'), kennung: undefined } as unknown as Buchung
+    await expect(anwenden({ sichern: { buchungen: [b('E'), kaputt] }, loeschen: { buchungen: ['B'] } })).rejects.toBeDefined()
+    expect((await bestandLaden()).buchungen.map((x) => x.kennung).sort()).toEqual(['B', 'C'])
+  })
+
   it('sichern, ersetzen, löschen', async () => {
     await sichern('buchungen', [b('A'), b('B')])
     await sichern('buchungen', [b('A', 999)])

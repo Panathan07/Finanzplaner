@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest'
 import type { Bewertung, Buchung, Konto, Wertpapier } from './daten/modelle'
-import { monatsWerte } from './ansichten/jahr/jahresWerte'
+import { monatsWerte } from './logik/jahresWerte'
 import { depotStand, gespartNachZiel, kontowert, wertFunktion, zurueckJeJahr } from './logik/depot'
 import { gesamtVerlauf, mitStand, neuesKonto, standVerlauf } from './logik/konten'
 

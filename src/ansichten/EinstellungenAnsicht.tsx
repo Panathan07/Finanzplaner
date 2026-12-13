@@ -13,7 +13,7 @@ import { Segmente, ZeilenKnopf } from '../komponenten/Felder'
 import { Dialog } from '../komponenten/Dialog'
 import { KategorieListe } from './einstellungen/KategorieListe'
 import { KategorieForm } from './einstellungen/KategorieForm'
-import { anzahlProKategorie, verschiebenNach } from './einstellungen/kategorienAktionen'
+import { anzahlProKategorie, verschiebenNach } from '../anwendung/kategorien'
 import './einstellungen/einstellungen.css'
 
 type Darstellung = 'system' | 'hell' | 'dunkel'

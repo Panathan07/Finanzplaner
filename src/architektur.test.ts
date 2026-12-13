@@ -3,7 +3,7 @@
  *
  * Schichten (Ordner unter src/):
  *   ansichten   → darf alles außer Speicher-Werte (nur Typen) und Sync-Interna
- *   komponenten → logik, daten/modelle, daten/DatenKontext, andere komponenten
+ *   komponenten → logik, daten/modelle, daten/DatenKontext, daten/ereignisse, andere komponenten
  *   anwendung   → logik, daten/modelle (rein: kein Speicher, keine Oberfläche)
  *   logik       → logik, daten/modelle
  *   daten       → daten, logik, anwendung, reine Sync-Teile (abgleich, altdatei, krypto)
@@ -53,8 +53,8 @@ function verstoss(i: Import): string | null {
       if (nach === 'logik' || ziel === 'daten/modelle' || (von === 'anwendung' && nach === 'anwendung')) return null
       return `${von} ist rein: nur logik und daten/modelle`
     case 'komponenten':
-      if (nach === 'logik' || nach === 'komponenten' || ziel === 'daten/modelle' || ziel === 'daten/DatenKontext') return null
-      return 'Komponenten: nur logik, komponenten, daten/modelle, daten/DatenKontext'
+      if (nach === 'logik' || nach === 'komponenten' || ['daten/modelle', 'daten/DatenKontext', 'daten/ereignisse'].includes(ziel)) return null
+      return 'Komponenten: nur logik, komponenten, daten/modelle, DatenKontext, ereignisse'
     case 'daten':
       if (nach === 'daten' || nach === 'logik' || nach === 'anwendung' || REIN_SYNC.has(ziel)) return null
       return 'daten: nicht von Oberfläche oder Sync-Ablauf abhängen'
@@ -70,7 +70,7 @@ function verstoss(i: Import): string | null {
 }
 
 /** Bekannte Verstöße, die in einer späteren Phase verschwinden (Liste darf nur kürzer werden) */
-const BEKANNT: string[] = ['sync/sync.ts → daten/DatenKontext']
+const BEKANNT: string[] = []
 
 describe('Architektur', () => {
   const alle = dateien(SRC).flatMap(importe)

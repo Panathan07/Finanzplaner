@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Repeat } from 'lucide-react'
 import { GIROKONTO, istUmbuchung, type BuchungsTyp, type Einheit, type Konto, type Zeitpunkt } from '../../daten/modelle'
-import type { Bestand } from '../../daten/speicher'
+import type { Bestand } from '../../daten/modelle'
 import { betragBereinigen } from '../../logik/betrag'
 import { euro, type Cent } from '../../logik/geld'
 import { einheitText, passendeVorlage, rhythmusVorlagen } from '../../logik/planer'

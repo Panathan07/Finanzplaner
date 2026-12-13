@@ -5,8 +5,8 @@
  */
 import {
   FALLBACK, neueKennung, type Buchung, type BuchungsTyp, type Dauerauftrag, type Kategorie, type Vorlage,
-} from '../../daten/modelle'
-import { farbeAusHex, listeFuer } from '../../logik/kategorien'
+} from '../daten/modelle'
+import { farbeAusHex, listeFuer } from '../logik/kategorien'
 
 /** Name ohne Leerzeichen am Anfang/Ende */
 export function sauber(name: string): string {

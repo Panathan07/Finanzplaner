@@ -4,7 +4,8 @@ import { Kopf, Sektion, Zeile } from '../komponenten/Liste'
 import { Feld } from '../komponenten/Felder'
 import { Dialog } from '../komponenten/Dialog'
 import { LadeAnzeige, zeichnenLassen } from '../komponenten/LadeAnzeige'
-import { aenderungen, useDaten } from '../daten/DatenKontext'
+import { useDaten } from '../daten/DatenKontext'
+import { aenderungMelden } from '../daten/ereignisse'
 import { altdateiUebernehmen, planerAusfuehren } from '../daten/aktionen'
 import { sichern } from '../daten/sicherung'
 import { csvText, dateiName, fehlerText, gesamtLesen, textAusBytes, uebernehmen, type GesamtErgebnis } from '../logik/csv'
@@ -15,7 +16,7 @@ import { erkennungMerken, kontenErkennen } from '../logik/bank/erkennung'
 import type { BankDatei } from '../logik/bank/sparkasse'
 import { mitStand, neuesKonto } from '../logik/konten'
 import { BARGELD, GIROKONTO, type Konto } from '../daten/modelle'
-import type { Bestand } from '../daten/speicher'
+import type { Bestand } from '../daten/modelle'
 import { BankImportAnsicht, type BankAuswahl } from './daten/BankImportAnsicht'
 import { SyncAnsicht, zeitText } from './sync/SyncAnsicht'
 import { useSyncStatus } from '../sync/sync'
@@ -257,7 +258,7 @@ function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
       const n = await altdateiUebernehmen(await datei.text())
       await planerAusfuehren()
       await neuLaden()
-      aenderungen.dispatchEvent(new Event('geaendert'))   // Synchronisierung soll davon erfahren
+      aenderungMelden()   // Synchronisierung soll davon erfahren
       setMeldung(`Aus der alten App übernommen: ${n.buchungen} Buchung(en), ${n.auftraege} Dauerauftrag/-aufträge, ${n.kategorien} Kategorie(n). Was schon da war, wurde erkannt und nicht verdoppelt.`)
     } catch (e) {
       setMeldung(`Übernahme fehlgeschlagen: ${fehlerMeldung(e)}`)

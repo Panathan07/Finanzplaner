@@ -11,7 +11,7 @@
  */
 import { gleich, zusammenfuehren } from '../sync/abgleich'
 import { alsBestand, alsSyncDaten } from './bestand'
-import { aenderungen } from './DatenKontext'
+import { aenderungen } from './ereignisse'
 import { bestandErsetzen, bestandLaden, wert, wertLoeschen, wertSetzen, type Bestand } from './speicher'
 import type { Zeitpunkt } from './modelle'
 
@@ -236,7 +236,7 @@ export interface WiederherstellenErgebnis {
 export async function wiederherstellen(
   quelle: Bestand,
   art: WiederherstellenArt,
-  schreiben: (b: Bestand) => Promise<void> = bestandErsetzen,
+  schreiben: (b: Bestand) => Promise<boolean | void> = bestandErsetzen,
 ): Promise<WiederherstellenErgebnis> {
   const aktuell = await bestandLaden()
   const ziel = art === 'ersetzen'
@@ -245,7 +245,7 @@ export async function wiederherstellen(
   const anzahl = aenderungenZaehlen(aktuell, ziel)
   if (anzahl > 0) {
     await sichern('wiederherstellen', { bestand: aktuell })
-    await schreiben(ziel)
+    if ((await schreiben(ziel)) === false) throw new Error('Die Daten konnten nicht gespeichert werden.')
   }
   const e = anzahl === 1 ? 'Eintrag' : 'Einträge'
   return {

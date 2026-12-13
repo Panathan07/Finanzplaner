@@ -211,3 +211,29 @@ export function ohneUmbuchungen<T extends { gegenkonto?: string | null }>(liste:
 export function neueKennung(): string {
   return crypto.randomUUID().toUpperCase()
 }
+
+/** Alles, was die App an Daten hat */
+export interface Bestand {
+  buchungen: Buchung[]
+  auftraege: Dauerauftrag[]
+  vorlagen: Vorlage[]
+  kategorien: Kategorie[]
+  /** Girokonto, Tagesgeld, Bargeld … (leer, solange keins angelegt ist) */
+  konten: Konto[]
+  /** Depot: Wertpapiere und bekannte Werte (fehlen in älteren Sicherungen) */
+  wertpapiere?: Wertpapier[]
+  bewertungen?: Bewertung[]
+}
+
+/**
+ * Änderungssatz: alles, was eine Aktion am Bestand ändert – wird in EINER Speicher-Transaktion geschrieben.
+ * Buchungen, Daueraufträge und Vorlagen einzeln (sichern = anlegen/ersetzen), die übrigen Listen als Ganzes.
+ */
+export interface Aenderung {
+  sichern?: { buchungen?: Buchung[]; auftraege?: Dauerauftrag[]; vorlagen?: Vorlage[] }
+  loeschen?: { buchungen?: string[]; auftraege?: string[]; vorlagen?: string[] }
+  kategorien?: Kategorie[]
+  konten?: Konto[]
+  wertpapiere?: Wertpapier[]
+  bewertungen?: Bewertung[]
+}

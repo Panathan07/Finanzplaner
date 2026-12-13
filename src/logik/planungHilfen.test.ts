@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import type { Dauerauftrag } from '../../daten/modelle'
-import { neuesKonto } from '../../logik/konten'
-import { abschnitte, betragMitVorzeichen, monatsSumme, statusText, vorschau } from './hilfen'
+import type { Dauerauftrag } from '../daten/modelle'
+import { neuesKonto } from './konten'
+import { abschnitte, betragMitVorzeichen, monatsSumme, statusText, vorschau } from './planungHilfen'
 
 const tag = (j: number, m: number, t: number) => new Date(j, m - 1, t).getTime()
 

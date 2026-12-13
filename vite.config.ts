@@ -1,6 +1,33 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import { VitePWA } from 'vite-plugin-pwa'
+
+/**
+ * Content-Security-Policy (nur im Build – der Entwicklungsserver braucht Inline-Skripte):
+ * nur eigene Skripte, Verbindungen nur zur eigenen Seite und zur GitHub-API (Synchronisierung).
+ * Schützt davor, dass eingeschleuster Code Daten oder den Sync-Token an fremde Server schickt.
+ */
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob:",
+  "font-src 'self'",
+  "connect-src 'self' https://api.github.com",
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'none'",
+].join('; ')
+
+function sicherheitsRegeln(): Plugin {
+  return {
+    name: 'finanzplaner-csp',
+    apply: 'build',
+    transformIndexHtml: (html) => html.replace('<meta charset="UTF-8" />', `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${CSP}" />`),
+  }
+}
 
 // Auf GitHub Pages liegt die App unter /<repo-name>/ – die GitHub Action setzt BASE_PATH
 const base = process.env.BASE_PATH ?? '/'
@@ -13,6 +40,7 @@ export default defineConfig({
   base,
   plugins: [
     react(),
+    sicherheitsRegeln(),
     VitePWA({
       registerType: 'prompt',           // neue Version → Hinweis „Update verfügbar“
       includeAssets: ['favicon.png', 'apple-touch-icon.png'],

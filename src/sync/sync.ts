@@ -12,7 +12,7 @@
  * geändert wurde, einige Minuten nach der letzten Änderung, und per Knopf.
  */
 import { useSyncExternalStore } from 'react'
-import { aenderungen } from '../daten/DatenKontext'
+import { aenderungen } from '../daten/ereignisse'
 import { alsBestand, alsSyncDaten } from '../daten/bestand'
 import { planerAusfuehren } from '../daten/aktionen'
 import { sichern } from '../daten/sicherung'

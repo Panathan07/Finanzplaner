@@ -19,7 +19,7 @@ import { WertZeile } from './planung/Bausteine'
 import { DepotDetail } from './vermoegen/DepotDetail'
 import { KontoDetail } from './vermoegen/KontoDetail'
 import { KontoFormular } from './vermoegen/KontoFormular'
-import { VerlaufDiagramm } from './vermoegen/VerlaufDiagramm'
+import { VerlaufDiagramm } from '../komponenten/diagramme/VerlaufDiagramm'
 import './vermoegen/vermoegen.css'
 
 type Formular = { konto: Konto | null; art?: KontoArt }

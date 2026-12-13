@@ -2,6 +2,8 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { StartBildschirm } from './komponenten/StartBildschirm'
 import { TabLeiste, type Tab } from './komponenten/TabLeiste'
 import { UpdateHinweis } from './komponenten/UpdateHinweis'
+import { Fehlergrenze } from './komponenten/Fehlergrenze'
+import { Meldung } from './komponenten/Meldung'
 import { MonatsAnsicht } from './ansichten/MonatsAnsicht'
 import { JahresAnsicht } from './ansichten/JahresAnsicht'
 import { PlanungsAnsicht } from './ansichten/PlanungsAnsicht'
@@ -65,12 +67,12 @@ const TABS: readonly Tab[] = ['monat', 'jahr', 'vermoegen', 'planung', 'daten', 
  * zeichnet React sie nicht neu (sonst ruckelt das Wischen und Animationen starten erneut).
  */
 const SEITEN: Record<Tab, ReactNode> = {
-  monat: <main className="inhalt"><MonatsAnsicht /></main>,
-  jahr: <main className="inhalt"><JahresAnsicht /></main>,
-  vermoegen: <main className="inhalt"><VermoegenAnsicht /></main>,
-  planung: <main className="inhalt"><PlanungsAnsicht /></main>,
-  daten: <main className="inhalt"><DatenAnsicht /></main>,
-  einstellungen: <main className="inhalt"><EinstellungenAnsicht /></main>,
+  monat: <main className="inhalt"><Fehlergrenze><MonatsAnsicht /></Fehlergrenze></main>,
+  jahr: <main className="inhalt"><Fehlergrenze><JahresAnsicht /></Fehlergrenze></main>,
+  vermoegen: <main className="inhalt"><Fehlergrenze><VermoegenAnsicht /></Fehlergrenze></main>,
+  planung: <main className="inhalt"><Fehlergrenze><PlanungsAnsicht /></Fehlergrenze></main>,
+  daten: <main className="inhalt"><Fehlergrenze><DatenAnsicht /></Fehlergrenze></main>,
+  einstellungen: <main className="inhalt"><Fehlergrenze><EinstellungenAnsicht /></Fehlergrenze></main>,
 }
 
 function Hauptbereich() {
@@ -131,6 +133,7 @@ function Hauptbereich() {
       />
       <TabLeiste aktiv={tab} waehlen={waehlen} />
       <UpdateHinweis />
+      <Meldung />
     </div>
   )
 }

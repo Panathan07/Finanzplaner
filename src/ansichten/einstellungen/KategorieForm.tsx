@@ -18,7 +18,7 @@ import { Feld, ZeilenKnopf } from '../../komponenten/Felder'
 import { KategorieSymbol, Symbol } from '../../komponenten/KategorieSymbol'
 import {
   farbenGleich, kategorieLoeschen, kategorieSpeichern, nameDoppelt, sauber, umbenennen,
-} from './kategorienAktionen'
+} from '../../anwendung/kategorien'
 import './einstellungen.css'
 
 const ANFANG_SICHTBAR = 60

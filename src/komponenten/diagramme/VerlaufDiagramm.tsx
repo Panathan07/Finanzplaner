@@ -4,7 +4,7 @@
  */
 import { useId } from 'react'
 import type { Zeitpunkt } from '../../daten/modelle'
-import { achsenText } from '../jahr/jahresWerte'
+import { achsenText } from '../../logik/jahresWerte'
 
 export interface DiagrammPunkt {
   monat: Zeitpunkt
