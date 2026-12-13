@@ -18,6 +18,8 @@ import type { Quelle } from '../logik/protokoll'
 let bestand: Bestand = leererBestand()
 /** Zählt jede Änderung – damit ein Neuladen keine gleichzeitige Änderung überschreibt */
 let version = 0
+/** Erst nach `starten` ist `bestand` der echte Stand – vorher gäbe ein Vergleich nur „alles neu“ */
+let gestartet = false
 const zuhoerer = new Set<() => void>()
 
 function setzen(neu: Bestand) {
@@ -39,6 +41,7 @@ export function abonnieren(z: () => void): () => void {
 
 /** Beim Start mit dem geladenen Stand füllen */
 export function starten(b: Bestand): void {
+  gestartet = true
   setzen(b)
 }
 
@@ -123,8 +126,11 @@ export async function ersetzen(neu: Bestand, quelle: Quelle = 'Import'): Promise
   return true
 }
 
-/** Stand neu aus dem Speicher lesen (nach Abgleich, Planer, Import) – meldet keine Änderung */
-export async function neuLaden(quelle: Quelle = 'Neu geladen'): Promise<void> {
+/**
+ * Stand neu aus dem Speicher lesen (nach Abgleich, Planer, Import) – meldet keine Änderung.
+ * Mit `quelle` null kommt nichts ins Protokoll (der Aufrufer hat es schon selbst eingetragen).
+ */
+export async function neuLaden(quelle: Quelle | null = 'Neu geladen'): Promise<void> {
   for (let versuch = 0; versuch < 5; versuch++) {
     const vorher = version
     const b = await speicher.bestandLaden()
@@ -138,7 +144,7 @@ export async function neuLaden(quelle: Quelle = 'Neu geladen'): Promise<void> {
 }
 
 /** Neu gelesenen Stand anzeigen; was sich dabei geändert hat, kommt ins Protokoll */
-function geladen(b: Bestand, quelle: Quelle) {
-  void unterschiedProtokollieren(bestand, b, quelle)
+function geladen(b: Bestand, quelle: Quelle | null) {
+  if (gestartet && quelle) void unterschiedProtokollieren(bestand, b, quelle)
   setzen(b)
 }

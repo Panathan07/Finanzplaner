@@ -2,7 +2,9 @@ import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Dauerauftrag } from './modelle'
 import { altdateiUebernehmen, planerAusfuehren } from './aktionen'
-import { bestandErsetzen, bestandLaden, schliessen, sichern } from './speicher'
+import { protokollLaden, protokollLeeren } from './protokoll'
+import { standardKategorien } from '../logik/kategorien'
+import { bestandErsetzen, bestandLaden, kategorienSichern, schliessen, sichern } from './speicher'
 
 afterEach(async () => {
   await bestandErsetzen({ buchungen: [], auftraege: [], vorlagen: [], kategorien: [], konten: [], wertpapiere: [], bewertungen: [] })
@@ -23,6 +25,20 @@ describe('Abläufe', () => {
     const d = await bestandLaden()
     expect(d.buchungen).toHaveLength(3)
     expect(new Date(d.auftraege[0].gebuchtBis!).getMonth()).toBe(11)
+  })
+
+  it('Planer beim Start (Store noch leer) protokolliert nur, was er eingetragen hat', async () => {
+    await protokollLeeren()
+    await kategorienSichern(standardKategorien())   // gäbe vorher fälschlich „… Kategorien neu“
+    await sichern('auftraege', [miete])
+    expect(await planerAusfuehren(new Date(2026, 11, 11).getTime())).toBe(3)
+    const [eintrag, ...rest] = await protokollLaden()
+    expect(rest).toEqual([])
+    expect(eintrag.quelle).toBe('Planer')
+    expect(eintrag.arten).toEqual({
+      buchungen: { neu: 3, geaendert: 0, geloescht: 0 },
+      auftraege: { neu: 0, geaendert: 1, geloescht: 0 },
+    })
   })
 
   it('alte Datei übernehmen – zweimal ergibt keine Duplikate', async () => {

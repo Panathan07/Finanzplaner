@@ -4,16 +4,18 @@ import { zusammenfuehren } from '../sync/abgleich'
 import { altdateiLesen } from '../sync/altdatei'
 import { alsBestand, alsSyncDaten } from './bestand'
 import { anwenden, bestandErsetzen, bestandLaden } from './speicher'
+import { aenderungProtokollieren } from './protokoll'
 import { neuLaden } from './store'
 
 /** Fällige Termine aller Daueraufträge eintragen (beim Start und beim Zurückkehren in die App) */
 export async function planerAusfuehren(stichtag = Date.now()): Promise<number> {
-  const { auftraege, bewertungen } = await bestandLaden()
-  const neu = faelligEintragen(auftraege, bewertungen, stichtag)
+  const vorher = await bestandLaden()
+  const neu = faelligEintragen(vorher.auftraege, vorher.bewertungen, stichtag)
   const anzahl = neu.sichern?.buchungen?.length ?? 0
   if (anzahl === 0) return 0
   await anwenden(neu)   // Buchungen und Auftragsstand zusammen oder gar nicht
-  await neuLaden('Planer')      // gleich anzeigen
+  void aenderungProtokollieren(vorher, neu, 'Planer')   // auch beim Start, bevor der Store läuft
+  await neuLaden(null)          // gleich anzeigen
   return anzahl
 }
 
