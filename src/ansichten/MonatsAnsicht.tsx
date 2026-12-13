@@ -126,9 +126,9 @@ export function MonatsAnsicht() {
     void buchungenLoeschen(weg)
   }
 
-  /** Trägt eine Vorlage ein: mit Betrag sofort, ohne Betrag über das vorausgefüllte Formular. */
+  /** Trägt eine Vorlage ein: mit Betrag sofort, ohne Betrag (oder mit fehlendem Konto) über das vorausgefüllte Formular. */
   const ausVorlage = (v: Vorlage) => {
-    const r = vorlageEintragen(v, standardDatum(monat))
+    const r = vorlageEintragen(v, standardDatum(monat), bestand)   // fehlt ein Konto der Vorlage: Formular öffnen
     void ausfuehren(r.aenderung)
     if (!r.buchung) neueBuchung(r.vorlage)
   }

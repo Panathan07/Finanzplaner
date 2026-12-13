@@ -2,7 +2,7 @@
  * Anwendungsfälle für Buchungen und Vorlagen: reine Funktionen, die je EINEN Änderungssatz liefern.
  */
 import type { Aenderung, Bestand, Buchung, Dauerauftrag, Vorlage, Zeitpunkt } from '../daten/modelle'
-import { buchungAusVorlage } from '../logik/monatHilfen'
+import { buchungAusVorlage, type KontenBestand } from '../logik/monatHilfen'
 import { faelligeBuchungen } from '../logik/planer'
 
 /**
@@ -30,9 +30,13 @@ export function buchungSichern(
  * Vorlage antippen: Nutzungen hochzählen und – wenn sie einen Betrag hat – gleich die Buchung eintragen.
  * `buchung` ist null, wenn noch ein Betrag fehlt (dann öffnet die Oberfläche das Formular).
  */
-export function vorlageEintragen(v: Vorlage, datum: Zeitpunkt): { aenderung: Aenderung; vorlage: Vorlage; buchung: Buchung | null } {
+export function vorlageEintragen(
+  v: Vorlage,
+  datum: Zeitpunkt,
+  bestand: KontenBestand = { konten: [], wertpapiere: [] },
+): { aenderung: Aenderung; vorlage: Vorlage; buchung: Buchung | null } {
   const vorlage = { ...v, nutzungen: v.nutzungen + 1 }
-  const buchung = buchungAusVorlage(vorlage, datum)
+  const buchung = buchungAusVorlage(vorlage, datum, bestand)
   return {
     aenderung: { sichern: { vorlagen: [vorlage], ...(buchung ? { buchungen: [buchung] } : {}) } },
     vorlage,

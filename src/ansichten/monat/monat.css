@@ -165,13 +165,28 @@ button.zeile:disabled { cursor: default; }
 
 /* ---------- Vorlagen ---------- */
 
-.vorlagen-leiste {
-  display: flex; gap: 8px; padding: 10px 12px; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch;
+.vorlagen-auswahl { padding: 10px 12px; }
+.vorlagen-kacheln { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.vorlage-kachel {
+  display: flex; align-items: center; gap: 8px; min-width: 0; padding: 9px 8px 9px 9px;
+  border-radius: 12px; border: 1.5px solid transparent; background: var(--flaeche-2); color: var(--text);
+  font: inherit; text-align: left; transition: background 0.2s, border-color 0.2s;
 }
-.vorlagen-leiste::-webkit-scrollbar { display: none; }
-.vorlage-chip {
-  flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 999px;
-  border: 1.5px solid transparent; font-size: 15px; white-space: nowrap; transition: background 0.2s, border-color 0.2s;
+.vorlage-kachel:active { transform: scale(0.98); }
+.vorlage-kachel-symbol { position: relative; flex: none; display: inline-flex; }
+.vorlage-kachel-text { display: flex; flex-direction: column; min-width: 0; flex: 1; line-height: 1.25; }
+.vorlage-kachel-name {
+  font-weight: 600; font-size: 15px; overflow-wrap: anywhere; hyphens: auto;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden;
+}
+.vorlage-kachel-betrag { font-size: 14px; }
+.vorlage-kachel-haken {
+  position: absolute; right: -4px; bottom: -4px; width: 16px; height: 16px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center; color: #fff; box-shadow: 0 0 0 2px var(--flaeche);
+}
+.vorlagen-mehr {
+  display: inline-flex; align-items: center; gap: 4px; margin-top: 8px; padding: 4px 2px;
+  border: 0; background: transparent; font: inherit; font-size: 15px;
 }
 
 /* Monatszusammenfassung: seitlich wischen wechselt den Monat (nicht den Tab) */

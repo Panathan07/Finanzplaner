@@ -84,6 +84,9 @@ export function demoBestand(jetzt: Zeitpunkt = Date.now()): Bestand {
   const vorlagen: Vorlage[] = [
     { kennung: 'DEMO-V-1', name: 'Bäcker', titel: 'Bäcker', betrag: 450, typ: 'Ausgabe', kategorie: 'Lebensmittel', notiz: '', wiederkehrend: false, nutzungen: 12, erstelltAm: beginn },
     { kennung: 'DEMO-V-2', name: 'Mittagessen', titel: 'Mittagessen', betrag: null, typ: 'Ausgabe', kategorie: 'Lebensmittel', notiz: '', wiederkehrend: false, nutzungen: 5, erstelltAm: beginn },
+    { kennung: 'DEMO-V-3', name: 'Extra sparen', titel: 'Extra sparen', betrag: 10000, typ: 'Ausgabe', kategorie: UMBUCHUNG, notiz: '', wiederkehrend: false, nutzungen: 3, erstelltAm: beginn, gegenkonto: TAGESGELD },
+    { kennung: 'DEMO-V-4', name: 'ETF nachkaufen', titel: 'ETF-Kauf', betrag: null, typ: 'Ausgabe', kategorie: UMBUCHUNG, notiz: '', wiederkehrend: false, nutzungen: 1, erstelltAm: beginn, gegenkonto: DEPOT, wertpapier: ETF },
+    { kennung: 'DEMO-V-5', name: 'Tanken', titel: 'Tankstelle', betrag: null, typ: 'Ausgabe', kategorie: 'Transport', notiz: '', wiederkehrend: false, nutzungen: 2, erstelltAm: beginn },
   ]
 
   return { buchungen, auftraege, vorlagen, kategorien: standardKategorien(), konten, wertpapiere, bewertungen }

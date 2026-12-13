@@ -174,6 +174,12 @@ export interface Vorlage {
   wiederkehrend: boolean
   nutzungen: number
   erstelltAm: Zeitpunkt
+  /** Konto der Buchung (fehlt/null = Girokonto); bei Umbuchungen das Konto, von dem das Geld kommt */
+  konto?: string | null
+  /** Gesetzt = Umbuchung von `konto` nach `gegenkonto` (Typ dann „Ausgabe“, Kategorie „Umbuchung“) */
+  gegenkonto?: string | null
+  /** Depot-Kauf/-Verkauf oder Dividende: Wertpapier */
+  wertpapier?: string | null
 }
 
 /** Kategorie mit Symbol (Lucide-Name, z. B. „shopping-cart“) und Farbe („#34C759“) */

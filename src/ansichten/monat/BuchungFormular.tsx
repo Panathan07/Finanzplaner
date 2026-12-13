@@ -1,6 +1,6 @@
 /** Formular zum Anlegen (buchung = null) oder Bearbeiten einer Buchung – Port von BuchungFormView.swift */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CalendarClock, CircleCheck, Copy, Pencil, Sparkles, Trash } from 'lucide-react'
+import { CalendarClock, Pencil, Sparkles, Trash } from 'lucide-react'
 import { useDaten, useWert } from '../../daten/DatenKontext'
 import { buchungSichern } from '../../anwendung/buchungen'
 import {
@@ -8,7 +8,8 @@ import {
   type Dauerauftrag, type Vorlage, type Zeitpunkt,
 } from '../../daten/modelle'
 import { stueckAusText, stueckText } from '../../logik/depot'
-import { artVon, kontoListe } from '../../logik/konten'
+import { artVon, kontoListe, umbuchungText } from '../../logik/konten'
+import { verbinden } from '../../logik/aenderung'
 import { betragBereinigen, betragFuerFeld } from '../../logik/betrag'
 import { ausIsoTag, isoTag, tagesAnfang } from '../../logik/datum'
 import { centAusText, euro } from '../../logik/geld'
@@ -17,17 +18,17 @@ import {
   ABGELEHNT_SCHLUESSEL, abgelehntAlsListe, ablehnen, verlaufAus, vorschlagen, type Grund,
 } from '../../logik/vorschlag'
 import { Dialog } from '../../komponenten/Dialog'
-import { Feld, Segmente, ZeilenKnopf } from '../../komponenten/Felder'
+import { Feld, Schalter, Segmente, ZeilenKnopf } from '../../komponenten/Felder'
 import { Symbol } from '../../komponenten/KategorieSymbol'
 import { LadeAnzeige, zeichnenLassen } from '../../komponenten/LadeAnzeige'
 import { Sektion, Zeile } from '../../komponenten/Liste'
 import { Sheet } from '../../komponenten/Sheet'
 import { KategorieAuswahl, standardKategorie } from './KategorieAuswahl'
-import { VorlagenLeiste } from './Vorlagen'
+import { VorlagenAuswahl } from './Vorlagen'
 import { planVon, useWiederholung, WiederholungFelder } from './Wiederholung'
 import { DepotFelder } from './DepotFelder'
 import { KontoWahl, WertpapierWahl } from '../../komponenten/Eingaben'
-import { alsVorlage, tagSetzen, vorlagenSortiert } from '../../logik/monatHilfen'
+import { alsVorlage, istUmbuchungsVorlage, tagSetzen, vorlagenKonten, vorlagenSortiert } from '../../logik/monatHilfen'
 import './monat.css'
 
 export interface BuchungFormularProps {
@@ -52,17 +53,24 @@ type Art = BuchungsTyp | 'Umbuchung'
 function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliessen }: BuchungFormularProps) {
   const { bestand, ausfuehren, buchungenLoeschen, vorlagenSichern, kategorienSetzen } = useDaten()
   const [abgelehntListe, setAbgelehntListe] = useWert<string[]>(ABGELEHNT_SCHLUESSEL, [])
-  const vorlagen = useMemo(() => vorlagenSortiert(bestand.vorlagen), [bestand.vorlagen])
+  // Reihenfolge beim Öffnen festhalten – sonst springen die Kacheln, sobald ein Tipp die Nutzung hochzählt
+  const [reihenfolge] = useState(() => vorlagenSortiert(bestand.vorlagen).map((v) => v.kennung))
+  const vorlagen = useMemo(() => {
+    const rang = new Map(reihenfolge.map((k, i) => [k, i]))
+    return [...bestand.vorlagen].sort((a, b) => (rang.get(a.kennung) ?? Infinity) - (rang.get(b.kennung) ?? Infinity))
+  }, [bestand.vorlagen, reihenfolge])
 
   const startTyp = buchung?.typ ?? vorlage?.typ ?? 'Ausgabe'
+  /** Konten der Vorlage, mit der das Formular geöffnet wurde (nur die, die es noch gibt) */
+  const startVorlage = vorlage ? vorlagenKonten(vorlage, bestand) : null
   const [typ, setTyp] = useState<BuchungsTyp>(startTyp)
   // Konten: Umbuchung (z. B. Giro → Tagesgeld) und Konto der Buchung – nur, wenn es mehr als das Girokonto gibt
   const konten = useMemo(() => kontoListe(bestand.konten).filter((k) => !k.archiviert || k.kennung === buchung?.konto || k.kennung === buchung?.gegenkonto), [bestand.konten, buchung])
   const mehrereKonten = konten.length > 1
-  const [umbuchung, setUmbuchung] = useState(buchung ? istUmbuchung(buchung) : false)
-  const [konto, setKonto] = useState(buchung ? kontoVon(buchung) : GIROKONTO)
+  const [umbuchung, setUmbuchung] = useState(buchung ? istUmbuchung(buchung) : vorlage ? istUmbuchungsVorlage(vorlage) : false)
+  const [konto, setKonto] = useState(buchung ? kontoVon(buchung) : startVorlage?.konto ?? GIROKONTO)
   const [gegenkonto, setGegenkonto] = useState(
-    buchung?.gegenkonto ?? konten.find((k) => k.art === 'tagesgeld')?.kennung ?? konten.find((k) => k.kennung !== GIROKONTO)?.kennung ?? GIROKONTO,
+    buchung?.gegenkonto ?? startVorlage?.gegenkonto ?? konten.find((k) => k.art === 'tagesgeld')?.kennung ?? konten.find((k) => k.kennung !== GIROKONTO)?.kennung ?? GIROKONTO,
   )
   const art: Art = umbuchung ? 'Umbuchung' : typ
   const arten: Art[] = mehrereKonten || umbuchung ? [...buchungsTypen, 'Umbuchung'] : buchungsTypen
@@ -70,14 +78,16 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
     buchung ? betragFuerFeld(buchung.betrag) : vorlage?.betrag != null ? betragFuerFeld(vorlage.betrag) : '',
   )
   const [titel, setTitel] = useState(buchung?.titel ?? vorlage?.titel ?? '')
-  const [kategorie, setKategorie] = useState(buchung?.kategorie ?? vorlage?.kategorie ?? standardKategorie(bestand.kategorien, startTyp))
+  const [kategorie, setKategorie] = useState(
+    buchung?.kategorie ?? (vorlage && !istUmbuchungsVorlage(vorlage) ? vorlage.kategorie : standardKategorie(bestand.kategorien, startTyp)),
+  )
   const [datum, setDatum] = useState<Zeitpunkt>(buchung?.datum ?? standardDatum)
   const [notiz, setNotiz] = useState(buchung?.notiz ?? vorlage?.notiz ?? '')
   const [wiederkehrend, setWiederkehrend] = useState(buchung?.wiederkehrend ?? vorlage?.wiederkehrend ?? false)
   const [gewaehlteVorlage, setGewaehlteVorlage] = useState<string | null>(vorlage?.kennung ?? null)
 
   // Depot: Kauf/Verkauf (Umbuchung mit einem Depot) oder Dividende – Wertpapier, Stück und Gewinn sind optional
-  const [wertpapier, setWertpapier] = useState<string | null>(buchung?.wertpapier ?? null)
+  const [wertpapier, setWertpapier] = useState<string | null>(buchung?.wertpapier ?? startVorlage?.wertpapier ?? null)
   const startStueck = buchung?.stueck ? stueckText(buchung.stueck) : ''
   const [stueckFeld, setStueckFeld] = useState(startStueck)
   const [gewinnText, setGewinnText] = useState(buchung?.gewinn != null ? betragFuerFeld(Math.abs(buchung.gewinn)) : '')
@@ -100,7 +110,8 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
   const wiederholung = w.vorlage
 
   const [ladeText, setLadeText] = useState<string | null>(null)
-  const [vorlageGespeichert, setVorlageGespeichert] = useState(false)
+  /** „Als Vorlage speichern“ – geschieht zusammen mit der Buchung, mit den Werten beim Sichern */
+  const [alsVorlageMerken, setAlsVorlageMerken] = useState(false)
   const [loeschenFragen, setLoeschenFragen] = useState(false)
   const [fokus, setFokus] = useState<'betrag' | 'bezeichnung' | null>(null)
   const betragFeld = useRef<HTMLInputElement>(null)
@@ -193,8 +204,14 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
     setKategorieManuell(true)
     setNeuVorschlag(null)
     setVorschlagGrund(null)
+    const k = vorlagenKonten(v, bestand)
+    const umb = istUmbuchungsVorlage(v)
+    setUmbuchung(umb)
+    setKonto(k.konto)
+    if (k.gegenkonto) setGegenkonto(k.gegenkonto)
+    setWertpapier(k.wertpapier)
     setTyp(v.typ)
-    setKategorie(v.kategorie)
+    if (!umb) setKategorie(v.kategorie)
     setTitel(v.titel)
     setNotiz(v.notiz)
     setWiederkehrend(v.wiederkehrend)
@@ -204,10 +221,15 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
     if (v.betrag === null) betragFeld.current?.focus()   // ohne Betrag gleich ins Betragsfeld
   }
 
-  const alsVorlageSpeichern = () => {
-    void vorlagenSichern([alsVorlage(bestand.vorlagen, { titel, betrag, typ, kategorie, notiz, wiederkehrend })])
-    setVorlageGespeichert(true)
-  }
+  /** Vorlage aus den aktuellen Eingaben (gleichnamige wird aktualisiert) – ohne Datum, Wiederholung und Stück */
+  const vorlageAusEingabe = () => alsVorlage(bestand.vorlagen, {
+    titel, betrag, typ, kategorie, notiz, wiederkehrend,
+    konto, gegenkonto: umbuchung ? gegenkonto : null, wertpapier: papier,
+    ersatzName: umbuchung ? umbuchungText({ konto, gegenkonto }, bestand.konten) : undefined,
+    basis: gewaehlteVorlage,
+  })
+  const vorlageVorschau = alsVorlageMerken ? vorlageAusEingabe() : null
+  const vorlageVorhanden = vorlageVorschau !== null && bestand.vorlagen.some((v) => v.kennung === vorlageVorschau.kennung)
 
   // MARK: Sichern / Löschen
 
@@ -247,8 +269,9 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
         ...planVon(w, datum), pausiert: false, gebuchtBis: start, erstelltAm: Date.now(),
       }
     }
-    // Buchung, Auftrag und bis heute fällige Termine in einem Schritt
-    await ausfuehren(buchungSichern(bestand, gespeichert, auftrag))
+    // Buchung, Auftrag, bis heute fällige Termine und ggf. die Vorlage in einem Schritt
+    const neueVorlage = alsVorlageMerken ? vorlageAusEingabe() : null
+    await ausfuehren(verbinden(buchungSichern(bestand, gespeichert, auftrag), neueVorlage && { sichern: { vorlagen: [neueVorlage] } }))
   }
 
   const speichern = async () => {
@@ -284,7 +307,7 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
       {/* Vorlagen nur beim Anlegen einer neuen Buchung anzeigen */}
       {!buchung && vorlagen.length > 0 && (
         <Sektion titel="Vorlage verwenden">
-          <VorlagenLeiste vorlagen={vorlagen} gewaehlt={gewaehlteVorlage} auswahl={anwenden} />
+          <VorlagenAuswahl vorlagen={vorlagen} gewaehlt={gewaehlteVorlage} auswahl={anwenden} />
         </Sektion>
       )}
 
@@ -402,13 +425,13 @@ function Inhalt({ buchung, standardDatum = Date.now(), vorlage = null, schliesse
         </Zeile>
       </Sektion>
 
-      {!umbuchung && <Sektion fuss="Merkt sich Typ, Betrag, Kategorie, Bezeichnung und Notiz – aber nicht das Datum.">
-        <ZeilenKnopf onClick={alsVorlageSpeichern} deaktiviert={vorlageGespeichert}>
-          {vorlageGespeichert
-            ? <><CircleCheck size={18} /> Als Vorlage gespeichert</>
-            : <><Copy size={18} /> Als Vorlage speichern</>}
-        </ZeilenKnopf>
-      </Sektion>}
+      <Sektion
+        fuss={vorlageVorschau
+          ? `${vorlageVorhanden ? 'Aktualisiert beim Sichern die' : 'Wird beim Sichern als neue'} Vorlage „${vorlageVorschau.name}“${vorlageVorhanden ? '' : ' angelegt'} – mit ${umbuchung ? 'Konten' : mehrereKonten ? 'Kategorie, Konto' : 'Kategorie'}${papier ? ', Wertpapier' : ''}, Betrag und Notiz, ohne Datum und Wiederholung.`
+          : 'Merkt sich die Eingaben für das nächste Mal – außer Datum und Wiederholung.'}
+      >
+        <Schalter titel="Als Vorlage speichern" an={alsVorlageMerken} setzen={setAlsVorlageMerken} />
+      </Sektion>
 
       {buchung && (
         // Deutlich abgesetzt: rote Fläche über die volle Breite, Rückfrage vor dem Löschen

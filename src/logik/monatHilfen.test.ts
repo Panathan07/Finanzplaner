@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import type { Buchung, Vorlage } from '../daten/modelle'
 import {
   alsVorlage, buchungAusVorlage, kategorieSummen, loeschenText, loeschenTitel, monatsTitel, nachTagen,
-  prozent, saldo, standardDatum, tagesTitel, tagSetzen, vorlagenMenueText, vorlagenSortiert,
+  prozent, saldo, standardDatum, tagesTitel, tagSetzen, vorlagenKonten, vorlagenMenueText, vorlagenSortiert,
 } from './monatHilfen'
+import { neuesKonto } from './konten'
+import { neuesWertpapier } from './depot'
 
 let n = 0
 function b(teil: Partial<Buchung>): Buchung {
@@ -99,5 +101,53 @@ describe('Vorlagen', () => {
     const ohneTitel = alsVorlage([alt], { ...e, titel: '' }, 7)
     expect([ohneTitel.name, ohneTitel.nutzungen, ohneTitel.erstelltAm]).toEqual(['Transport', 0, 7])
     expect(alsVorlage([alt], { ...e, typ: 'Einnahme' }).kennung).not.toBe(alt.kennung)
+  })
+
+  describe('mit Konten', () => {
+    const tg = { ...neuesKonto('tagesgeld', 'Tagesgeld', 1), kennung: 'TG' }
+    const dp = { ...neuesKonto('depot', 'Depot', 2), kennung: 'DP' }
+    const etf = { ...neuesWertpapier('DP', 'Welt-ETF', [], 3), kennung: 'ETF' }
+    const bestand = { konten: [tg, dp], wertpapiere: [etf] }
+
+    it('Umbuchung als Vorlage: Typ, Kategorie, Konten und Name aus den Konten', () => {
+      const e = { titel: '', betrag: 20000, typ: 'Einnahme' as const, kategorie: 'Gehalt', notiz: '', wiederkehrend: false,
+        konto: 'GIROKONTO', gegenkonto: 'TG', ersatzName: 'Girokonto → Tagesgeld' }
+      const s = alsVorlage([], e, 1)
+      expect([s.name, s.typ, s.kategorie, s.konto, s.gegenkonto]).toEqual(['Girokonto → Tagesgeld', 'Ausgabe', 'Umbuchung', null, 'TG'])
+      // gleicher Name, aber keine Umbuchung → eigene Vorlage
+      expect(alsVorlage([s], { ...e, gegenkonto: null, typ: 'Ausgabe', ersatzName: 'Girokonto → Tagesgeld' }).kennung).not.toBe(s.kennung)
+      // gleiche Umbuchung noch einmal → aktualisiert, Zielkonto geändert
+      const neu = alsVorlage([s], { ...e, gegenkonto: 'DP', wertpapier: 'ETF' })
+      expect([neu.kennung, neu.gegenkonto, neu.wertpapier]).toEqual([s.kennung, 'DP', 'ETF'])
+    })
+
+    it('mit Vorlage ausgefüllt: diese wird aktualisiert, ihr Name bleibt', () => {
+      const etf = v({ name: 'ETF nachkaufen', titel: 'ETF-Kauf', gegenkonto: 'DP', kategorie: 'Umbuchung', nutzungen: 4 })
+      const e = { titel: 'ETF-Kauf', betrag: 25000, typ: 'Ausgabe' as const, kategorie: 'Miete', notiz: '', wiederkehrend: false,
+        gegenkonto: 'DP', wertpapier: 'ETF', basis: etf.kennung }
+      const neu = alsVorlage([etf], e)
+      expect([neu.kennung, neu.name, neu.betrag, neu.nutzungen, neu.wertpapier]).toEqual([etf.kennung, 'ETF nachkaufen', 25000, 4, 'ETF'])
+      // aus einer Umbuchungs-Vorlage eine Ausgabe gemacht → Vorlage wird zur Ausgabe
+      const ausgabe = alsVorlage([etf], { ...e, gegenkonto: null, wertpapier: null })
+      expect([ausgabe.kennung, ausgabe.typ, ausgabe.kategorie, ausgabe.gegenkonto]).toEqual([etf.kennung, 'Ausgabe', 'Miete', null])
+    })
+
+    it('Buchung aus einer Umbuchungs-Vorlage trägt Konten und Wertpapier mit', () => {
+      const x = buchungAusVorlage(v({ name: 'ETF-Sparplan', betrag: 15000, gegenkonto: 'DP', wertpapier: 'ETF', typ: 'Einnahme' }), 5, bestand)!
+      expect([x.typ, x.kategorie, x.konto, x.gegenkonto, x.wertpapier]).toEqual(['Ausgabe', 'Umbuchung', undefined, 'DP', 'ETF'])
+      const bar = buchungAusVorlage(v({ betrag: 500, konto: 'TG' }), 5, bestand)!
+      expect([bar.konto, bar.gegenkonto]).toEqual(['TG', undefined])
+    })
+
+    it('fehlt ein Konto, wird nicht ungefragt eingetragen', () => {
+      const ohneZiel = v({ betrag: 15000, gegenkonto: 'WEG' })
+      expect(buchungAusVorlage(ohneZiel, 5, bestand)).toBeNull()
+      expect(vorlagenKonten(ohneZiel, bestand)).toEqual({ konto: 'GIROKONTO', gegenkonto: null, wertpapier: null, vollstaendig: false })
+      const archiviert = { konten: [{ ...tg, archiviert: true }], wertpapiere: [] }
+      expect(buchungAusVorlage(v({ betrag: 100, konto: 'TG' }), 5, archiviert)).toBeNull()
+      // fehlendes Wertpapier ist nur optional → Buchung ohne Zuordnung
+      const ohnePapier = buchungAusVorlage(v({ betrag: 100, gegenkonto: 'DP', wertpapier: 'WEG' }), 5, bestand)!
+      expect(ohnePapier.wertpapier).toBeUndefined()
+    })
   })
 })

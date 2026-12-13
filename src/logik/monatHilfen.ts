@@ -2,7 +2,10 @@
  * Reine Hilfen für die Monatsansicht, das Buchungsformular und die Vorlagen
  * (Port der Rechnungen aus MonatsView.swift, KategorieUebersicht.swift und Vorlagen.swift).
  */
-import { istUmbuchung, neueKennung, summe, type Buchung, type BuchungsTyp, type Vorlage, type Zeitpunkt } from '../daten/modelle'
+import {
+  GIROKONTO, istUmbuchung, neueKennung, summe, UMBUCHUNG,
+  type Buchung, type BuchungsTyp, type Konto, type Vorlage, type Wertpapier, type Zeitpunkt,
+} from '../daten/modelle'
 import { euro, type Cent } from './geld'
 import { gleicherMonat, tagesAnfang } from './datum'
 
@@ -117,19 +120,62 @@ export function vorlagenSortiert(liste: readonly Vorlage[]): Vorlage[] {
   return [...liste].sort((a, b) => b.nutzungen - a.nutzungen || a.name.localeCompare(b.name, 'de'))
 }
 
-/** Fertige Buchung aus einer Vorlage – nur mit hinterlegtem Betrag */
-export function buchungAusVorlage(v: Vorlage, datum: Zeitpunkt): Buchung | null {
+/** Was eine Vorlage über Konten und Wertpapier weiß – geprüft gegen den aktuellen Bestand */
+export interface VorlagenKonten {
+  /** Konto der Buchung bzw. „Von“ (Girokonto, wenn das gespeicherte fehlt) */
+  konto: string
+  /** Ziel einer Umbuchung (null = keine Umbuchung oder Zielkonto fehlt) */
+  gegenkonto: string | null
+  /** nur, wenn es das Wertpapier noch gibt */
+  wertpapier: string | null
+  /** false = ein gespeichertes Konto gibt es nicht mehr (gelöscht/archiviert) → nicht ungefragt eintragen */
+  vollstaendig: boolean
+}
+
+export type KontenBestand = { konten: readonly Konto[]; wertpapiere: readonly Wertpapier[] }
+
+export function vorlagenKonten(v: Vorlage, b: KontenBestand): VorlagenKonten {
+  const da = (id: string) => id === GIROKONTO || b.konten.some((k) => k.kennung === id && !k.archiviert)
+  const konto = v.konto ?? GIROKONTO
+  const gegen = v.gegenkonto ?? null
+  const kontoDa = da(konto)
+  const gegenDa = gegen === null || da(gegen)
+  const papier = v.wertpapier && b.wertpapiere.some((w) => w.kennung === v.wertpapier && !w.archiviert) ? v.wertpapier : null
+  return {
+    konto: kontoDa ? konto : GIROKONTO,
+    gegenkonto: gegen !== null && gegenDa ? gegen : null,
+    wertpapier: papier,
+    vollstaendig: kontoDa && gegenDa,
+  }
+}
+
+/** Ist die Vorlage eine Umbuchung zwischen eigenen Konten? */
+export function istUmbuchungsVorlage(v: Pick<Vorlage, 'gegenkonto'>): boolean {
+  return (v.gegenkonto ?? null) !== null
+}
+
+/**
+ * Fertige Buchung aus einer Vorlage – nur mit hinterlegtem Betrag und nur, wenn ihre Konten noch existieren
+ * (sonst null: dann öffnet die Oberfläche das vorausgefüllte Formular).
+ */
+export function buchungAusVorlage(v: Vorlage, datum: Zeitpunkt, b: KontenBestand = { konten: [], wertpapiere: [] }): Buchung | null {
   if (v.betrag === null) return null
+  const k = vorlagenKonten(v, b)
+  if (!k.vollstaendig) return null
+  const umbuchung = k.gegenkonto !== null
   return {
     kennung: neueKennung(),
     titel: v.titel,
     betrag: v.betrag,
     datum,
-    typ: v.typ,
-    kategorie: v.kategorie,
+    typ: umbuchung ? 'Ausgabe' : v.typ,
+    kategorie: umbuchung ? UMBUCHUNG : v.kategorie,
     notiz: v.notiz,
     wiederkehrend: v.wiederkehrend,
     dauerauftragID: null,
+    ...(k.konto !== GIROKONTO ? { konto: k.konto } : {}),
+    ...(umbuchung ? { gegenkonto: k.gegenkonto } : {}),
+    ...(k.wertpapier ? { wertpapier: k.wertpapier } : {}),
   }
 }
 
@@ -145,17 +191,35 @@ export interface VorlagenEingabe {
   kategorie: string
   notiz: string
   wiederkehrend: boolean
+  /** Konto (Girokonto = null) bzw. „Von“ bei Umbuchungen */
+  konto?: string | null
+  /** Ziel einer Umbuchung */
+  gegenkonto?: string | null
+  wertpapier?: string | null
+  /** Name, wenn die Bezeichnung leer ist (sonst die Kategorie) – z. B. „Girokonto → Tagesgeld“ */
+  ersatzName?: string
+  /** Kennung der Vorlage, mit der die Buchung ausgefüllt wurde – sie wird aktualisiert (Name bleibt) */
+  basis?: string | null
 }
 
 /**
- * „Als Vorlage speichern“ im Buchungsformular: gleichnamige Vorlage (gleicher Typ) wird aktualisiert,
- * sonst eine neue angelegt. Name = Bezeichnung oder – wenn leer – die Kategorie.
+ * „Als Vorlage speichern“ im Buchungsformular: Wurde mit einer Vorlage ausgefüllt (`basis`), wird diese aktualisiert.
+ * Sonst wird eine gleichnamige Vorlage gleicher Art (Typ bzw. Umbuchung) aktualisiert oder eine neue angelegt.
+ * Name = Bezeichnung oder – wenn leer – der Ersatzname bzw. die Kategorie.
  */
 export function alsVorlage(vorhandene: readonly Vorlage[], e: VorlagenEingabe, jetzt: Zeitpunkt = Date.now()): Vorlage {
   const titel = e.titel.trim()
-  const name = titel === '' ? e.kategorie : titel
-  const alt = vorhandene.find((v) => v.name === name && v.typ === e.typ)
-  const felder = { titel, betrag: e.betrag, kategorie: e.kategorie, notiz: e.notiz, wiederkehrend: e.wiederkehrend }
-  if (alt) return { ...alt, ...felder }
-  return { kennung: neueKennung(), name, typ: e.typ, nutzungen: 0, erstelltAm: jetzt, ...felder }
+  const umbuchung = (e.gegenkonto ?? null) !== null
+  const typ: BuchungsTyp = umbuchung ? 'Ausgabe' : e.typ
+  const kategorie = umbuchung ? UMBUCHUNG : e.kategorie
+  const name = titel !== '' ? titel : e.ersatzName?.trim() || kategorie
+  const alt = vorhandene.find((v) => v.kennung === e.basis)
+    ?? vorhandene.find((v) => v.name === name && v.typ === typ && istUmbuchungsVorlage(v) === umbuchung)
+  const konto = e.konto && e.konto !== GIROKONTO ? e.konto : null
+  const felder = {
+    titel, betrag: e.betrag, kategorie, notiz: e.notiz, wiederkehrend: e.wiederkehrend,
+    konto, gegenkonto: umbuchung ? e.gegenkonto! : null, wertpapier: e.wertpapier ?? null,
+  }
+  if (alt) return { ...alt, ...felder, typ }
+  return { kennung: neueKennung(), name, typ, nutzungen: 0, erstelltAm: jetzt, ...felder }
 }
