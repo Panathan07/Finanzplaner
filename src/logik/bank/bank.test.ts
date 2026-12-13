@@ -3,7 +3,8 @@ import { standardKategorien } from '../kategorien'
 import type { Buchung, Dauerauftrag } from '../../daten/modelle'
 import { istSparkasseExport, sparkasseLesen } from './sparkasse'
 import { notizFuer, persoenlichesEntfernen, titelFuer } from './bereinigen'
-import { bankUebernehmen, bankVorschau } from './zuordnen'
+import { aboMoeglich, auftragZuordnen, bankUebernehmen, bankVorschau, neuenAuftragSetzen, passendeAuftraege, rhythmusSchaetzen } from './zuordnen'
+import { faelligeBuchungen } from '../planer'
 
 // Erfundene Daten im Format „CSV-CAMT V2“ (alle IBANs/Namen ausgedacht)
 const KOPF = '"Auftragskonto";"Buchungstag";"Valutadatum";"Buchungstext";"Verwendungszweck";"Glaeubiger ID";"Mandatsreferenz";"Kundenreferenz (End-to-End)";"Sammlerreferenz";"Lastschrift Ursprungsbetrag";"Auslagenersatz Ruecklastschrift";"Beguenstigter/Zahlungspflichtiger";"Kontonummer/IBAN";"BIC (SWIFT-Code)";"Betrag";"Waehrung";"Info"'
@@ -133,5 +134,100 @@ describe('Vorschau und Übernehmen', () => {
     ]
     const v = bankVorschau(sparkasseLesen(CSV, jetzt), { buchungen: frueher, auftraege: [], kategorien }, jetzt)
     expect(v.posten.find((p) => p.buchung.titel === 'Anna Beispiel')).toMatchObject({ sicherheit: 'sicher', buchung: { kategorie: 'Geschenk' } })
+  })
+})
+
+describe('Daueraufträge beim Bank-Import', () => {
+  const kategorien = standardKategorien()
+  const auftrag = (kennung: string, titel: string, betrag: number, kategorie: string, start: number): Dauerauftrag => ({
+    kennung, titel, betrag, typ: 'Ausgabe', kategorie, notiz: '', start, intervall: 1, einheit: 'monate', endeArt: 'nie',
+    ende: start, anzahl: 12, pausiert: false, gebuchtBis: null, erstelltAm: start,
+  })
+  /** Bestand mit allen fälligen Buchungen der Aufträge bis zum Stichtag */
+  const mitTerminen = (auftraege: Dauerauftrag[], bis: number) => {
+    const f = faelligeBuchungen(auftraege, bis)
+    const neu = auftraege.map((a) => f.auftraege.find((x) => x.kennung === a.kennung) ?? a)
+    return { buchungen: f.buchungen, auftraege: neu, kategorien }
+  }
+
+  it('passt den Betrag an, wenn nur er vom Dauerauftrag abweicht', () => {
+    // Miete 830 € seit Oktober, die Bank bucht am 1.12. 850 €
+    const bestand = mitTerminen([auftrag('M', 'Miete', 83000, 'Miete', tag(1, 10))], tag(13, 12))
+    expect(bestand.buchungen).toHaveLength(3)
+    const v = bankVorschau(sparkasseLesen(CSV, jetzt), bestand, jetzt)
+    const miete = v.posten.find((p) => p.buchung.titel === 'Hausverwaltung Nord')!
+    expect(miete).toMatchObject({ status: 'betrag', aktiv: true, bezug: { kennung: 'M', betragAlt: 83000, anpassen: true } })
+
+    const u = bankUebernehmen(bestand, v, v.posten)
+    expect(u.angepassteAuftraege).toBe(1)
+    expect(u.ersetzteBuchungen).toBe(1)
+    expect(u.auftraege.find((a) => a.kennung === 'M')!.betrag).toBe(85000)
+    const dez = u.buchungen.filter((b) => b.dauerauftragID === 'M' && b.datum >= tag(1, 12))
+    expect(dez).toHaveLength(1)   // ersetzt, nicht doppelt
+    expect(dez[0].betrag).toBe(85000)
+    // frühere Monate bleiben beim alten Betrag
+    expect(u.buchungen.find((b) => b.dauerauftragID === 'M' && b.datum === tag(1, 11))!.betrag).toBe(83000)
+  })
+
+  it('Anpassen lässt sich abwählen', () => {
+    const bestand = mitTerminen([auftrag('M', 'Miete', 83000, 'Miete', tag(1, 10))], tag(13, 12))
+    const v = bankVorschau(sparkasseLesen(CSV, jetzt), bestand, jetzt)
+    const posten = v.posten.map((p) => (p.bezug ? { ...p, bezug: { ...p.bezug, anpassen: false } } : p))
+    const u = bankUebernehmen(bestand, v, posten)
+    expect(u.auftraege[0].betrag).toBe(83000)
+    expect(u.buchungen.find((b) => b.dauerauftragID === 'M' && b.datum === tag(1, 12))!.betrag).toBe(85000)
+  })
+
+  it('ordnet von Hand einem Dauerauftrag mit passender Kategorie zu', () => {
+    // Strom-Abschlag als Dauerauftrag am 20. – zu weit weg für die automatische Erkennung
+    const bestand = mitTerminen([{ ...auftrag('S', 'Strom', 6000, 'Nebenkosten', tag(20, 10)) }], tag(13, 12))
+    const v = bankVorschau(sparkasseLesen(CSV, jetzt), bestand, jetzt)
+    const strom = v.posten.find((p) => p.buchung.titel === 'Stadtwerke Musterstadt')!
+    expect(strom.status).toBe('neu')
+    expect(passendeAuftraege(v, strom).map((a) => a.kennung)).toEqual(['S'])
+    expect(passendeAuftraege(v, v.posten.find((p) => p.buchung.titel === 'REWE')!)).toEqual([])
+
+    const posten = auftragZuordnen(v, v.posten, strom.nr, 'S')
+    const z = posten.find((p) => p.nr === strom.nr)!
+    expect(z.bezug).toMatchObject({ kennung: 'S', anpassen: true, automatisch: false })
+    expect(z.bezug!.ersetzt).not.toBeNull()   // Termin am 20.10. liegt im halben Monat
+    const u = bankUebernehmen(bestand, v, posten)
+    const strombuchungen = u.buchungen.filter((b) => b.dauerauftragID === 'S')
+    expect(strombuchungen).toHaveLength(2)   // Termin am 20.11. ersetzt (näher als der 20.10.)
+    expect(strombuchungen.map((b) => [b.datum, b.betrag])).toEqual([[tag(20, 10), 6000], [tag(6, 11), 6200]])
+    expect(u.auftraege[0].betrag).toBe(6200)
+    // Lösen geht auch
+    expect(auftragZuordnen(v, posten, strom.nr, null).find((p) => p.nr === strom.nr)!.bezug).toBeNull()
+  })
+
+  it('legt für ein Abo einen neuen Dauerauftrag an', () => {
+    const zweimal = CSV + '\r\n' + zeile('05.10.26', 'FOLGELASTSCHRIFT', '1041234567000/PP.1234.PP/. Spotify AB, Ihr Einkauf bei Spotify AB', 'PayPal Europe S.a.r.l. et Cie S.C.A', '-10,99')
+    const bestand = { buchungen: [], auftraege: [], kategorien }
+    const v = bankVorschau(sparkasseLesen(zweimal, jetzt), bestand, jetzt)
+    const spotify = v.posten.filter((p) => p.buchung.titel === 'Spotify')
+    expect(spotify).toHaveLength(2)
+    expect(aboMoeglich(v, spotify[0])).toBe(true)
+    expect(aboMoeglich(v, v.posten.find((p) => p.buchung.titel === 'REWE')!)).toBe(false)
+
+    const posten = neuenAuftragSetzen(v, v.posten, spotify[1].nr, 'schaetzen')
+    expect(posten.filter((p) => p.neuerAuftrag)).toHaveLength(2)
+    expect(posten.find((p) => p.neuerAuftrag)!.neuerAuftrag).toEqual({ intervall: 1, einheit: 'monate' })
+    const u = bankUebernehmen(bestand, v, posten, true, jetzt)
+    expect(u.neueAuftraege).toBe(1)
+    const a = u.auftraege[0]
+    expect(a).toMatchObject({ titel: 'Spotify', betrag: 1099, kategorie: 'Abos', start: tag(5, 10), gebuchtBis: tag(5, 11) })
+    expect(u.buchungen.filter((b) => b.dauerauftragID === a.kennung)).toHaveLength(2)
+    // Der Planer trägt danach nur den Dezember nach
+    expect(faelligeBuchungen(u.auftraege, jetzt).buchungen.map((b) => b.datum)).toEqual([tag(5, 12)])
+
+    // Eigener Rhythmus
+    const jaehrlich = neuenAuftragSetzen(v, v.posten, spotify[0].nr, { intervall: 1, einheit: 'jahre' })
+    expect(jaehrlich.find((p) => p.nr === spotify[1].nr)!.neuerAuftrag).toEqual({ intervall: 1, einheit: 'jahre' })
+  })
+
+  it('schätzt den Rhythmus', () => {
+    expect(rhythmusSchaetzen([tag(1, 1), tag(8, 1), tag(15, 1)])).toEqual({ intervall: 1, einheit: 'wochen' })
+    expect(rhythmusSchaetzen([tag(1, 1), tag(1, 4), tag(1, 7)])).toEqual({ intervall: 3, einheit: 'monate' })
+    expect(rhythmusSchaetzen([tag(1, 1)])).toEqual({ intervall: 1, einheit: 'monate' })
   })
 })

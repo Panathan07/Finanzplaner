@@ -186,10 +186,16 @@ function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
       const b = aktuell.current
       await sichern('import', { bestand: b })
       const u = bankUebernehmen(b, v, posten)
-      await bestandErsetzen({ ...b, buchungen: u.buchungen, kategorien: u.kategorien })
+      await bestandErsetzen({ ...b, buchungen: u.buchungen, kategorien: u.kategorien, auftraege: u.auftraege })
+      const eingetragen = await planerAusfuehren()
+      if (eingetragen > 0) await neuLaden()
       const zeilen = [`Aus dem Kontoauszug übernommen: ${u.neueBuchungen} Buchung(en).`]
+      if (u.ersetzteBuchungen > 0) zeilen.push(`${u.ersetzteBuchungen} Termin(e) von Daueraufträgen mit dem Bankumsatz aktualisiert.`)
+      if (u.angepassteAuftraege > 0) zeilen.push(`${u.angepassteAuftraege} Dauerauftrag/-aufträge mit neuem Betrag.`)
+      if (u.neueAuftraege > 0) zeilen.push(`${u.neueAuftraege} neue(r) Dauerauftrag/-aufträge angelegt.`)
+      if (eingetragen > 0) zeilen.push(`${eingetragen} fällige Buchung(en) aus Daueraufträgen eingetragen.`)
       if (u.neueKategorien > 0) zeilen.push(`${u.neueKategorien} neue Kategorie(n) angelegt.`)
-      const ausgelassen = posten.length - u.neueBuchungen
+      const ausgelassen = posten.length - u.neueBuchungen - u.ersetzteBuchungen
       if (ausgelassen > 0) zeilen.push(`${ausgelassen} Umsatz/Umsätze nicht übernommen (schon vorhanden oder abgewählt).`)
       setMeldung(zeilen.join('\n'))
     } catch (err) {

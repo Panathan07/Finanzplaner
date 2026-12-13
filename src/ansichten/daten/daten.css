@@ -74,4 +74,19 @@
 .bank-hinweis { font-size: 13px; color: var(--text-zweit); font-style: italic; }
 .marke.bank-sicher { color: var(--gruen); background: color-mix(in srgb, var(--gruen) 16%, transparent); }
 .marke.bank-wahrscheinlich { color: var(--akzent); background: color-mix(in srgb, var(--akzent) 14%, transparent); }
-.marke.bank-pruefen, .marke.bank-aehnlich { color: #c77700; background: color-mix(in srgb, #ff9500 18%, transparent); }
+.marke.bank-pruefen, .marke.bank-aehnlich, .marke.bank-betrag { color: #c77700; background: color-mix(in srgb, #ff9500 18%, transparent); }
+.bank-auftrag { display: flex; flex-direction: column; gap: 4px; margin-top: 4px; font-size: 14px; }
+.bank-auftrag-zeile { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--text-zweit); }
+.bank-auftrag-zeile svg { flex: none; }
+.bank-auftrag select {
+  font-size: 14px; color: var(--akzent); background: none; border: none; padding: 2px 0; max-width: 100%;
+  -webkit-appearance: none; appearance: none; cursor: pointer; field-sizing: content;
+}
+.bank-auftrag-info { font-size: 13px; color: var(--text-zweit); padding-left: 20px; }
+.bank-anpassen { color: var(--text); cursor: pointer; }
+.bank-anpassen input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--akzent); }
+.bank-anpassen s { color: var(--text-zweit); }
+.bank-rhythmus { padding-left: 24px; }
+.bank-rhythmus input[type='number'] {
+  width: 4em; font-size: 14px; padding: 2px 6px; border-radius: 6px; border: 0.5px solid var(--trenner); background: var(--hintergrund);
+}
