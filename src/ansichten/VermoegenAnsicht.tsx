@@ -228,4 +228,4 @@ function KontoZeile({ konto, oeffnen }: { konto: Konto; oeffnen: () => void }) {
   )
 }
 
-const tagMonat = (t: number) => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' }) + '.'
+const tagMonat = (t: number) => new Date(t).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })

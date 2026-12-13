@@ -113,7 +113,7 @@ export function JahresAnsicht() {
         </Sektion>
 
         {kontenStand.length > 0 && imJahr && (
-          <Sektion titel={jahresEnde < Date.now() ? `Kontostände Ende ${jahr}` : 'Kontostände heute'}>
+          <Sektion titel={new Date(jahr, 11, 31, 23, 59, 59).getTime() < Date.now() ? `Kontostände Ende ${jahr}` : 'Kontostände heute'}>
             {kontenStand.map(({ konto, stand, ertrag }) => (
               <div className="zeile feld" key={konto.kennung}>
                 <span className="feld-titel">
