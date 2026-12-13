@@ -88,7 +88,7 @@ export function KategorieForm({
   /** Kategorie löschen; ihre Buchungen, Daueraufträge und Vorlagen kommen nach „Sonstiges“ */
   function loeschen() {
     if (!kategorie || istFallback) return
-    void ausfuehren(kategorieEntfernen(bestand, kategorie))
+    void ausfuehren(kategorieEntfernen(bestand, kategorie), `Kategorie „${kategorie.name}“ gelöscht`)
     schliessen()
   }
 

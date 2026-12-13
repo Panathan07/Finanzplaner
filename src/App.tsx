@@ -4,6 +4,7 @@ import { TabLeiste, type Tab } from './komponenten/TabLeiste'
 import { UpdateHinweis } from './komponenten/UpdateHinweis'
 import { Fehlergrenze } from './komponenten/Fehlergrenze'
 import { Meldung } from './komponenten/Meldung'
+import { RueckgaengigHinweis } from './komponenten/RueckgaengigHinweis'
 import { MonatsAnsicht } from './ansichten/MonatsAnsicht'
 import { JahresAnsicht } from './ansichten/JahresAnsicht'
 import { PlanungsAnsicht } from './ansichten/PlanungsAnsicht'
@@ -130,6 +131,7 @@ function Hauptbereich() {
       />
       <TabLeiste aktiv={tab} waehlen={waehlen} />
       <UpdateHinweis />
+      <RueckgaengigHinweis />
       <Meldung />
     </div>
   )

@@ -16,7 +16,7 @@ export { aenderungen } from './ereignisse'
 
 export interface DatenAktionen {
   /** Änderungssatz sichern und anzeigen; `false`, wenn das Sichern fehlgeschlagen ist (Meldung erscheint) */
-  ausfuehren: (a: Aenderung) => Promise<boolean>
+  ausfuehren: (a: Aenderung, rueckgaengig?: string) => Promise<boolean>
   /** Buchungen anlegen oder ersetzen */
   buchungenSichern: (liste: Buchung[]) => Promise<boolean>
   buchungenLoeschen: (kennungen: string[]) => Promise<boolean>
@@ -34,24 +34,39 @@ export interface DatenAktionen {
   bestandErsetzen: (b: Bestand) => Promise<boolean>
   /** Bestand neu aus dem Speicher lesen (nach Abgleich oder Planer) – meldet keine Änderung */
   neuLaden: () => Promise<void>
+  /** Nach mehreren Schritten (Import, Wiederherstellen): „Rückgängig“ stellt `vorher` wieder her */
+  rueckgaengigAnbieten: (text: string, vorher: Bestand) => void
 }
 
 const { ausfuehren } = store
+/** „Buchung gelöscht“ / „3 Buchungen gelöscht“ */
+function anzahlText(n: number, eins: string, mehr: string, was: string): string {
+  return n === 1 ? `${eins} ${was}` : `${n} ${mehr} ${was}`
+}
+
 const AKTIONEN: DatenAktionen = {
   ausfuehren,
   buchungenSichern: (liste) => ausfuehren({ sichern: { buchungen: liste } }),
-  buchungenLoeschen: (kennungen) => ausfuehren({ loeschen: { buchungen: kennungen } }),
+  buchungenLoeschen: (kennungen) => ausfuehren({ loeschen: { buchungen: kennungen } }, anzahlText(kennungen.length, 'Buchung', 'Buchungen', 'gelöscht')),
   auftraegeSichern: (liste) => ausfuehren({ sichern: { auftraege: liste } }),
-  auftraegeLoeschen: (kennungen) => ausfuehren({ loeschen: { auftraege: kennungen } }),
+  auftraegeLoeschen: (kennungen) => ausfuehren({ loeschen: { auftraege: kennungen } }, anzahlText(kennungen.length, 'Dauerauftrag', 'Daueraufträge', 'gelöscht')),
   vorlagenSichern: (liste) => ausfuehren({ sichern: { vorlagen: liste } }),
-  vorlagenLoeschen: (kennungen) => ausfuehren({ loeschen: { vorlagen: kennungen } }),
+  vorlagenLoeschen: (kennungen) => ausfuehren({ loeschen: { vorlagen: kennungen } }, anzahlText(kennungen.length, 'Vorlage', 'Vorlagen', 'gelöscht')),
   kategorienSetzen: (liste) => ausfuehren({ kategorien: liste }),
   kontenSetzen: (liste) => ausfuehren({ konten: liste }),
   wertpapiereSetzen: (liste) => ausfuehren({ wertpapiere: liste }),
   bewertungenSetzen: (liste) => ausfuehren({ bewertungen: liste }),
   bestandErsetzen: store.ersetzen,
   neuLaden: store.neuLaden,
+  rueckgaengigAnbieten: store.rueckgaengigAnbieten,
 }
+
+/** Angebot „… · Rückgängig“ für den Hinweis unten (null = keins) */
+export function useRueckgaengig(): store.RueckgaengigAngebot | null {
+  return useSyncExternalStore(store.rueckgaengigAbonnieren, store.rueckgaengigAngebot)
+}
+
+export const rueckgaengigMachen = store.rueckgaengigMachen
 
 /** Füllt den Store einmal mit dem beim Start geladenen Stand */
 export function DatenAnbieter({ start, children }: { start: Bestand; children: ReactNode }) {

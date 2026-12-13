@@ -67,3 +67,30 @@ export function istLeer(a: Aenderung): boolean {
   return EINTRAG_ARTEN.every((art) => !a.sichern?.[art]?.length && !a.loeschen?.[art]?.length)
     && ERSETZBARE_ARTEN.every((art) => a[art] === undefined)
 }
+
+/**
+ * Umkehrung eines Änderungssatzes bezogen auf den Stand `b` VOR der Änderung:
+ * `aenderungAnwenden(aenderungAnwenden(b, a), umkehren(b, a))` hat wieder dieselben Einträge wie `b`.
+ * Ersetzte Listen kommen ganz zurück, gelöschte Einträge werden wieder gesichert, neue gelöscht.
+ */
+export function umkehren(b: Bestand, a: Aenderung): Aenderung {
+  const z: Aenderung = {}
+  const listen = b as unknown as Record<string, MitKennung[]>
+  for (const art of ERSETZBARE_ARTEN) if (a[art] !== undefined) (z as Record<string, unknown>)[art] = b[art]
+  for (const art of EINTRAG_ARTEN) {
+    if ((a as Record<string, unknown>)[art] !== undefined) continue   // ganze Liste kommt schon zurück
+    const neu = (a.sichern?.[art] ?? []) as MitKennung[]
+    const weg = a.loeschen?.[art] ?? []
+    if (neu.length === 0 && weg.length === 0) continue
+    const alt = new Map(listen[art].map((e) => [e.kennung, e]))
+    const sichern: MitKennung[] = [], loeschen: string[] = []
+    for (const k of new Set([...weg, ...neu.map((e) => e.kennung)])) {
+      const vorher = alt.get(k)
+      if (vorher) sichern.push(vorher)
+      else if (neu.some((e) => e.kennung === k)) loeschen.push(k)
+    }
+    if (sichern.length) ((z.sichern ??= {}) as Record<string, MitKennung[]>)[art] = sichern
+    if (loeschen.length) ((z.loeschen ??= {}) as Record<string, string[]>)[art] = loeschen
+  }
+  return z
+}

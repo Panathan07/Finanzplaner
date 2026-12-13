@@ -7,7 +7,7 @@
  * - React liest über `useDaten`/`useTeile` (DatenKontext.tsx); eine Ansicht zeichnet nur neu,
  *   wenn sich die Datenarten ändern, die sie abonniert hat.
  */
-import { aenderungAnwenden, istLeer } from '../logik/aenderung'
+import { aenderungAnwenden, istLeer, umkehren } from '../logik/aenderung'
 import { leererBestand } from './arten'
 import { aenderungMelden, fehlerGrund, fehlerMelden } from './ereignisse'
 import type { Aenderung, Bestand } from './modelle'
@@ -45,8 +45,11 @@ function fehler(e: unknown) {
   fehlerMelden(`Konnte nicht gespeichert werden. ${fehlerGrund(e)}`)
 }
 
-/** Änderungssatz sichern und anzeigen; `false`, wenn das Sichern fehlgeschlagen ist (Meldung erscheint) */
-export async function ausfuehren(a: Aenderung): Promise<boolean> {
+/**
+ * Änderungssatz sichern und anzeigen; `false`, wenn das Sichern fehlgeschlagen ist (Meldung erscheint).
+ * Mit `rueckgaengig` (z. B. „Buchung gelöscht“) erscheint unten ein Hinweis mit „Rückgängig“.
+ */
+export async function ausfuehren(a: Aenderung, rueckgaengig?: string): Promise<boolean> {
   if (istLeer(a)) return true
   try {
     await speicher.anwenden(a)
@@ -54,9 +57,52 @@ export async function ausfuehren(a: Aenderung): Promise<boolean> {
     fehler(e)
     return false
   }
-  setzen(aenderungAnwenden(bestand, a))
+  const basis = bestand
+  setzen(aenderungAnwenden(basis, a))
+  if (rueckgaengig) anbieten(rueckgaengig, () => ausfuehren(umkehren(basis, a)))
   aenderungMelden()
   return true
+}
+
+// MARK: Rückgängig
+
+export interface RueckgaengigAngebot {
+  text: string
+  /** Stand direkt nach der Änderung – ändert sich danach etwas (auch durch einen Abgleich), gilt das Angebot nicht mehr */
+  nach: Bestand
+  ausfuehren: () => Promise<boolean>
+}
+
+let angebot: RueckgaengigAngebot | null = null
+const angebotZuhoerer = new Set<() => void>()
+
+function anbieten(text: string, zurueck: () => Promise<boolean>) {
+  angebot = { text, nach: bestand, ausfuehren: zurueck }
+  for (const z of angebotZuhoerer) z()
+}
+
+/** Letzte Änderung, die sich noch zurücknehmen lässt (sonst null) */
+export function rueckgaengigAngebot(): RueckgaengigAngebot | null {
+  return angebot && angebot.nach === bestand ? angebot : null
+}
+
+export function rueckgaengigAbonnieren(z: () => void): () => void {
+  angebotZuhoerer.add(z)
+  zuhoerer.add(z)
+  return () => { angebotZuhoerer.delete(z); zuhoerer.delete(z) }
+}
+
+/** Nach einem Import o. Ä. (mehrere Schritte): „Rückgängig“ stellt den Stand `vorher` wieder her */
+export function rueckgaengigAnbieten(text: string, vorher: Bestand): void {
+  anbieten(text, () => ersetzen(vorher))
+}
+
+/** Letzte Änderung zurücknehmen; `false`, wenn das nicht (mehr) geht */
+export async function rueckgaengigMachen(): Promise<boolean> {
+  const a = rueckgaengigAngebot()
+  angebot = null
+  for (const z of angebotZuhoerer) z()
+  return a ? a.ausfuehren() : false
 }
 
 /** Ganzen Bestand ersetzen (Import „Ersetzen“, Wiederherstellen) – meldet eine Änderung */

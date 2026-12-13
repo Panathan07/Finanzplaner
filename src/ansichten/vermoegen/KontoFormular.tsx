@@ -36,7 +36,7 @@ export function KontoFormular({ konto, art: startArt, schliessen, angelegt }: {
   schliessen: () => void
   angelegt?: (k: Konto) => void
 }) {
-  const { bestand, kontenSetzen } = useDaten()
+  const { bestand, ausfuehren, kontenSetzen } = useDaten()
   const vorhanden = bestand.konten
   const moeglicheArten: KontoArt[] = useMemo(() => (['giro', 'tagesgeld', 'bar', 'depot'] as KontoArt[]).filter((a) =>
     (a !== 'giro' || !vorhanden.some((k) => k.kennung === GIROKONTO)) && (a !== 'bar' || !vorhanden.some((k) => k.kennung === BARGELD))),
@@ -105,7 +105,7 @@ export function KontoFormular({ konto, art: startArt, schliessen, angelegt }: {
 
   function loeschen() {
     if (!konto) return
-    void kontenSetzen(vorhanden.filter((k) => k.kennung !== konto.kennung))
+    void ausfuehren({ konten: vorhanden.filter((k) => k.kennung !== konto.kennung) }, `Konto „${konto.name}“ gelöscht`)
     schliessen()
   }
 

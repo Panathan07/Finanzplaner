@@ -148,7 +148,7 @@ function Formular({ auftrag, schliessen, vorlage: fuellung }: { auftrag: Dauerau
     if (!auftrag) return
     setLadeText('Wird gelöscht …')
     await zeichnenLassen()
-    await ausfuehren(dauerauftragLoeschen(bestand, auftrag, mitBuchungen))
+    await ausfuehren(dauerauftragLoeschen(bestand, auftrag, mitBuchungen), mitBuchungen ? 'Dauerauftrag und Buchungen gelöscht' : 'Dauerauftrag gelöscht')
     setLadeText(null)
     schliessen()
   }

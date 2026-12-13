@@ -49,7 +49,7 @@ interface Auswahl {
 }
 
 export function SicherungAnsicht({ zurueck }: { zurueck: () => void }) {
-  const { bestand, bestandErsetzen, neuLaden } = useDaten()
+  const { bestand, bestandErsetzen, neuLaden, rueckgaengigAnbieten } = useDaten()
   const sync = useSyncStatus()
   const liste = useSicherungen()
   const [auswahl, setAuswahl] = useState<Auswahl | null>(null)
@@ -115,8 +115,10 @@ export function SicherungAnsicht({ zurueck }: { zurueck: () => void }) {
     setLadeText('Wird wiederhergestellt …')
     await zeichnenLassen()
     try {
+      const vorher = bestand
       const e = await wiederherstellen(quelle, art, bestandErsetzen)
       if (e.anzahl > 0 && (await planerAusfuehren()) > 0) await neuLaden()
+      if (e.anzahl > 0) rueckgaengigAnbieten('Wiederhergestellt', vorher)
       setMeldung(e.meldung)
     } catch (e) {
       setMeldung(`Wiederherstellen fehlgeschlagen: ${fehlerMeldung(e)}`)

@@ -49,7 +49,7 @@ export function DatenAnsicht() {
 }
 
 function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
-  const { bestand, bestandErsetzen, neuLaden } = useDaten()
+  const { bestand, bestandErsetzen, neuLaden, rueckgaengigAnbieten } = useDaten()
   const sync = useSyncStatus()
   const sicherungen = useSicherungen()
   const [ladeText, setLadeText] = useState<string | null>(null)
@@ -182,6 +182,7 @@ function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
       // Die Zeile zu fälligen Terminen steht vor dem Fehlertext (wie in der App)
       const zeilen = [u.meldung.slice(0, u.meldung.length - fehlerText(e.fehlerhafteZeilen).length)]
       if (eingetragen > 0) zeilen.push(`${eingetragen} fällige Buchung(en) aus Daueraufträgen eingetragen.`)
+      rueckgaengigAnbieten('Import abgeschlossen', b)
       setMeldung(zeilen.join('\n') + fehlerText(e.fehlerhafteZeilen))
     } catch (err) {
       setMeldung(`Import fehlgeschlagen: ${fehlerMeldung(err)}`)
@@ -239,6 +240,7 @@ function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
       if (staende.length > 0) zeilen.push('Kontostand laut Bank übernommen.')
       const ausgelassen = posten.length - u.neueBuchungen - u.ersetzteBuchungen
       if (ausgelassen > 0) zeilen.push(`${ausgelassen} Umsatz/Umsätze nicht übernommen (schon vorhanden oder abgewählt).`)
+      rueckgaengigAnbieten('Kontoauszug übernommen', b)
       setMeldung(zeilen.join('\n'))
     } catch (err) {
       setMeldung(`Import fehlgeschlagen: ${fehlerMeldung(err)}`)

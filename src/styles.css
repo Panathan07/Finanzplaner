@@ -309,6 +309,7 @@ body.blatt-offen .seiten, body.blatt-offen .seite { overflow: hidden; }
 
 .update button { color: var(--akzent); font-weight: 600; }
 .update .update-spaeter { color: var(--text-zweit); font-weight: 400; }
+.rueckgaengig { z-index: 55; }
 .meldung-fehler { max-width: min(92vw, 520px); color: var(--rot); z-index: 60; }
 .meldung-fehler span { color: var(--text); }
 

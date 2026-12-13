@@ -78,7 +78,7 @@ export function WertpapierFormular({ depot, papier, schliessen, angelegt, geloes
 
   async function loeschen() {
     if (!papier) return
-    await ausfuehren(wertpapierLoeschen(bestand, papier.kennung))
+    await ausfuehren(wertpapierLoeschen(bestand, papier.kennung), `„${papier.name}“ gelöscht`)
     geloescht?.()
     schliessen()
   }

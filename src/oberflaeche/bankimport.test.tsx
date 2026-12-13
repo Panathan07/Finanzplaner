@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { screen, waitFor } from '@testing-library/react'
+import { act, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import { DatenAnsicht } from '../ansichten/DatenAnsicht'
 import { beispiel } from '../daten/beispiele.test-hilfe'
 import { GIROKONTO, kontoVon } from '../daten/modelle'
 import { erkennungMerken } from '../logik/bank/erkennung'
+import * as store from '../daten/store'
 import { zeigen } from './oberflaeche.test-hilfe'
 
 /** Erfundener Sparkasse-Export (CSV-CAMT, Beträge in Euro) – keine echten Konten */
@@ -52,6 +53,11 @@ describe('Oberfläche: Kontoauszug importieren', () => {
     expect(await screen.findByText(/2 schon vorhanden/)).toBeTruthy()
     await nutzer.click(screen.getByRole('button', { name: 'Übernehmen' }))
     await waitFor(async () => expect((await gespeichert()).buchungen).toHaveLength(3))
+
+    // Rückgängig nimmt den zweiten Import zurück
+    expect(store.rueckgaengigAngebot()?.text).toBe('Kontoauszug übernommen')
+    await act(async () => { expect(await store.rueckgaengigMachen()).toBe(true) })
+    expect((await gespeichert()).buchungen).toHaveLength(2)
   })
 
   it('Überweisung aufs bekannte eigene Tagesgeld wird zur Umbuchung', async () => {
