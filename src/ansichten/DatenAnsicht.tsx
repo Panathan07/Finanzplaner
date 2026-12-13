@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArchiveRestore, ChevronRight, History, FileSpreadsheet, CircleQuestionMark, FileInput, RefreshCw, Send, SquareArrowDown, SquareArrowUp } from 'lucide-react'
+import { ArchiveRestore, ChevronRight, FlaskConical, History, FileSpreadsheet, CircleQuestionMark, FileInput, RefreshCw, Send, SquareArrowDown, SquareArrowUp } from 'lucide-react'
 import { Kopf, Sektion, Zeile } from '../komponenten/Liste'
 import { Feld } from '../komponenten/Felder'
 import { Dialog } from '../komponenten/Dialog'
@@ -23,6 +23,8 @@ import { useSyncStatus } from '../sync/sync'
 import { BeispielAnsicht } from './daten/BeispielAnsicht'
 import { SicherungAnsicht, useSicherungen } from './daten/SicherungAnsicht'
 import { ProtokollAnsicht } from './daten/ProtokollAnsicht'
+import { DEMO, demoAdresse } from '../daten/demo'
+import { demoBestand } from '../anwendung/demo'
 import { dateienTeilbar, herunterladen, weitergeben } from './daten/teilen'
 import './daten/daten.css'
 import { nachOben, useTab } from '../komponenten/TabSeiten'
@@ -273,6 +275,19 @@ function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
 
   const keineBuchungen = buchungen.length === 0
 
+  /** Demo-Modus: erfundene Daten neu anlegen (fällige Termine trägt der Planer ein) */
+  async function demoNeu() {
+    setLadeText('Demo wird aufgesetzt …')
+    await zeichnenLassen()
+    try {
+      await bestandErsetzen(demoBestand(), 'Import')
+      await planerAusfuehren()
+      setMeldung('Demo-Daten neu angelegt.')
+    } finally {
+      setLadeText(null)
+    }
+  }
+
   return (
     <div className="daten">
       <Kopf titel="Daten" />
@@ -377,6 +392,23 @@ function Uebersicht({ oeffnen }: { oeffnen: (s: Unterseite) => void }) {
           <ChevronRight size={18} className="daten-pfeil" />
         </Zeile>
       </Sektion>
+
+      {DEMO ? (
+        <Sektion titel="Demo-Modus" fuss="Erfundene Daten in einer eigenen Datenbank – deine echten Daten bleiben unberührt. Synchronisierung ist hier gesperrt.">
+          <Zeile onClick={() => void demoNeu()}>
+            <span className="daten-aktion"><FlaskConical size={20} /> Demo neu aufsetzen</span>
+          </Zeile>
+          <Zeile onClick={() => location.assign(demoAdresse(false))}>
+            <span className="daten-aktion">Demo verlassen</span>
+          </Zeile>
+        </Sektion>
+      ) : (
+        <Sektion fuss="Öffnet die App mit erfundenen Daten in einer eigenen Datenbank – zum Ausprobieren, ohne deine Daten anzufassen.">
+          <Zeile onClick={() => location.assign(demoAdresse(true))}>
+            <span className="daten-aktion"><FlaskConical size={20} /> Demo ausprobieren</span>
+          </Zeile>
+        </Sektion>
+      )}
 
       {meldung && (
         <div className="einblenden">

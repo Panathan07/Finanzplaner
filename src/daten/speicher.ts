@@ -12,6 +12,7 @@
 import { openDB, type DBSchema, type IDBPDatabase, type IDBPTransaction, type StoreNames } from 'idb'
 import { EINTRAG_ARTEN, ERSETZBARE_ARTEN, leererBestand, type Eintrag, type EintragArt } from './arten'
 import type { Aenderung, Bestand, Kategorie } from './modelle'
+import { DEMO } from './demo'
 
 interface Schema extends DBSchema {
   buchungen: { key: string; value: Eintrag<'buchungen'>; indexes: { datum: number } }
@@ -29,7 +30,8 @@ void STORES_VOLLSTAENDIG
 
 export type { Bestand } from './modelle'
 
-const NAME = 'finanzplaner'
+/** Eigene Datenbank für den Demo-Modus – die echten Daten bleiben unberührt */
+export const NAME = DEMO ? 'finanzplaner-demo' : 'finanzplaner'
 export const VERSION = 2
 /** Hier legt die Migration die Kopie des alten Stands ab; `sicherung.ts` übernimmt sie in die Liste */
 export const UMSTELLUNG_SICHERUNG = 'umstellung.sicherung'

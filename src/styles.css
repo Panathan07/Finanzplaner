@@ -489,3 +489,10 @@ body.blatt-offen { overflow: hidden; }
   -webkit-backdrop-filter: blur(20px); font-size: 15px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.15);
 }
 .lade-karte .ladekreis { margin: 0; }
+
+/* ---------- Demo-Modus (?demo) ---------- */
+
+.demo-band {
+  position: fixed; top: env(safe-area-inset-top); left: 50%; transform: translateX(-50%); z-index: 70; pointer-events: none;
+  padding: 2px 10px; border-radius: 0 0 8px 8px; background: #ff9500; color: #fff; font-size: 11px; font-weight: 600;
+}

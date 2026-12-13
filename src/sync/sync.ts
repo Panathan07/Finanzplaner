@@ -22,6 +22,7 @@ import { EINTRAG_ARTEN } from '../daten/arten'
 import { datenAuffuellen, fuerDatei, gleich, leererStand, SchemaFehler, zusammenfuehren, type SyncDaten } from './abgleich'
 import { dateiLesen, dateiSchreiben, GithubFehler, type Konto } from './github'
 import { entschluesseln, KryptoFehler, verschluesseln } from './krypto'
+import { DEMO } from '../daten/demo'
 
 export interface SyncKonto extends Konto {
   passphrase: string
@@ -101,6 +102,7 @@ export async function statusLaden(): Promise<void> {
  * Liegt schon eine Datei im Repository, wird sie mit den lokalen Daten zusammengeführt (nichts geht verloren).
  */
 export async function einschalten(konto: SyncKonto): Promise<void> {
+  if (DEMO) throw new Error('Im Demo-Modus ist die Synchronisierung gesperrt.')
   // Erst prüfen, ob die Passphrase zur vorhandenen Datei passt – bevor etwas gespeichert wird
   const datei = await dateiLesen(konto)
   if (datei) datenAuffuellen((await entschluesseln<unknown>(datei.text, konto.passphrase)).wert)   // auch: neuere Version?
@@ -134,6 +136,7 @@ let nochmal = false
 
 /** Abgleich starten; läuft schon einer, wird danach genau ein weiterer ausgeführt */
 export function abgleichen(): Promise<void> {
+  if (DEMO) return Promise.resolve()
   if (laufend) {
     nochmal = true
     return laufend
@@ -255,7 +258,7 @@ let gestartet = false
 
 /** Einmal beim App-Start aufrufen */
 export async function starten(): Promise<void> {
-  if (gestartet) return
+  if (gestartet || DEMO) return   // im Demo-Modus nie abgleichen
   gestartet = true
   await statusLaden()
 

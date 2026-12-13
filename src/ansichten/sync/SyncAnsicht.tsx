@@ -7,6 +7,7 @@ import { Sheet } from '../../komponenten/Sheet'
 import { LadeAnzeige } from '../../komponenten/LadeAnzeige'
 import { abgleichen, ausschalten, einschalten, kontoLesen, tokenErsetzen, useSyncStatus } from '../../sync/sync'
 import { dateiLesen, GithubFehler, repoInfo, repoPruefen } from '../../sync/github'
+import { DEMO } from '../../daten/demo'
 import './sync.css'
 
 const MIN_PASSPHRASE = 8
@@ -26,7 +27,9 @@ export function SyncAnsicht({ zurueck }: { zurueck: () => void }) {
   return (
     <div className="sync-seite">
       <Kopf titel="Synchronisierung" zurueck={{ text: 'Daten', ausfuehren: zurueck }} />
-      {status.aktiv ? <Eingeschaltet /> : <Einrichtung />}
+      {DEMO
+        ? <Sektion fuss="Im Demo-Modus wird nichts abgeglichen – so landen nie erfundene Daten in deinem Repository."><Zeile>Synchronisierung ist im Demo-Modus gesperrt.</Zeile></Sektion>
+        : status.aktiv ? <Eingeschaltet /> : <Einrichtung />}
     </div>
   )
 }

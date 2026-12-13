@@ -14,7 +14,10 @@ import { EinstellungenAnsicht } from './ansichten/EinstellungenAnsicht'
 import { DatenAnbieter, useWert } from './daten/DatenKontext'
 import { neuLaden } from './daten/store'
 import { planerAusfuehren } from './daten/aktionen'
-import { bestandLaden, dauerhaftAnfordern, kategorienSichern, type Bestand } from './daten/speicher'
+import { bestandErsetzen, bestandLaden, dauerhaftAnfordern, kategorienSichern, type Bestand } from './daten/speicher'
+import { DEMO } from './daten/demo'
+import { demoBestand } from './anwendung/demo'
+import { DemoBand } from './komponenten/DemoBand'
 import { abgleichen, starten as syncStarten } from './sync/sync'
 import { sicherungStarten } from './daten/sicherung'
 import { TabSeiten } from './komponenten/TabSeiten'
@@ -29,6 +32,10 @@ async function vorbereiten(): Promise<Bestand> {
   const symbole = symboleLaden()             // alle Symbole (eine Datei) parallel laden
   await dauerhaftAnfordern()                 // Safari soll die Daten nicht von selbst löschen
   let b = await bestandLaden()
+  if (DEMO && b.kategorien.length === 0) {   // Demo-Modus, erster Start: erfundene Daten
+    await bestandErsetzen(demoBestand())
+    b = await bestandLaden()
+  }
   if (b.kategorien.length === 0) {           // allererster Start: Standard-Kategorien
     await kategorienSichern(standardKategorien())
   } else {
@@ -53,6 +60,7 @@ export default function App() {
   return (
     <>
       <StartBildschirm sichtbar={!start} fehler={fehler} />
+      {DEMO && <DemoBand />}
       {start && (
         <DatenAnbieter start={start}>
           <Hauptbereich />
